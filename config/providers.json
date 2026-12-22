@@ -21,6 +21,7 @@
         "nvidia/nemotron-3.5-lightning-30b-a3b": {
           "supports_tools": true,
           "supports_json": true,
+          "extra_body": {"chat_template_kwargs": {"enable_thinking": false}},
           "input_usd_per_million": 0.02,
           "output_usd_per_million": 0.10
         }

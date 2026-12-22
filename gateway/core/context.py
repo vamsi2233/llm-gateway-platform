@@ -3,26 +3,64 @@
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
+from gateway.errors import GatewayError
 from gateway.providers.base import Usage
 from gateway.providers.catalog import Model
-from gateway.routing.fallback import Attempt
+from gateway.routing.fallback import ModelCall
 from gateway.settings.team_settings import Route, Team
+
+CLIENT_LEFT = 499  # not an official status, but a common way to log that nobody waited for the answer
+
+
+@dataclass
+class Charge:
+    """One answer that a provider bills us for."""
+
+    model: Model
+    usage: Usage
+    estimated: bool = False  # True if the provider sent no token counts
 
 
 @dataclass
 class RequestContext:
     team: Team
-    body: dict  # what the client sent, in the OpenAI format
+    body: dict  # the request in the OpenAI format
     failing_provider: str | None = None  # from the chaos header
+    conversation_id: str | None = None  # connects the traces of one conversation
     request_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    started_at: float = field(default_factory=time.perf_counter)
+    received_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    started: float = field(default_factory=time.perf_counter)
 
     # Filled in on the way.
     route: Route | None = None
-    attempts: list[Attempt] = field(default_factory=list)  # every try at a model, in order
-    usage: Usage | None = None
-    outcome: str = "client_left"  # stays like this if nobody waits for the end of the answer
+    calls: list[ModelCall] = field(default_factory=list)
+    charges: list[Charge] = field(default_factory=list)
+    answer: dict | None = None
+    first_text_ms: float | None = None
+    client_wait_ms: float = 0  # time spent waiting for the client to read a stream
+    is_holding: bool = False  # an estimated cost is reserved, and still has to be replaced by the real one
+    is_done: bool = False
+    error: GatewayError | None = None
+
+    @property
+    def requested_model(self) -> str:
+        return self.body.get("model") or "auto"
+
+    @property
+    def is_stream(self) -> bool:
+        return bool(self.body.get("stream"))
+
+    @property
+    def wants_usage(self) -> bool:
+        """In a stream, clients get token counts only if they ask for them."""
+        return bool((self.body.get("stream_options") or {}).get("include_usage"))
+
+    @property
+    def attempts(self) -> list:
+        """Every try at a model, in order."""
+        return [attempt for call in self.calls for attempt in call.attempts]
 
     @property
     def model(self) -> Model | None:
@@ -35,6 +73,26 @@ class RequestContext:
         return bool(self.attempts) and self.attempts[0].model.id != self.attempts[-1].model.id
 
     @property
-    def wants_usage(self) -> bool:
-        """In a stream, clients get token counts only if they ask for them."""
-        return bool((self.body.get("stream_options") or {}).get("include_usage"))
+    def usage(self) -> Usage:
+        """All tokens we are billed for."""
+        return Usage(
+            sum(charge.usage.input_tokens for charge in self.charges),
+            sum(charge.usage.output_tokens for charge in self.charges),
+        )
+
+    @property
+    def cost_micro_inr(self) -> int:
+        return sum(charge.model.cost_micro_inr(charge.usage) for charge in self.charges)
+
+    @property
+    def status_code(self) -> int:
+        if self.error:
+            return self.error.status
+        return 200 if self.is_done else CLIENT_LEFT
+
+    def ms_so_far(self) -> float:
+        return (time.perf_counter() - self.started) * 1000
+
+    def overhead_ms(self) -> float:
+        """The gateway's own time: everything except waiting for providers and for the client."""
+        return self.ms_so_far() - sum(call.waited_ms for call in self.calls) - self.client_wait_ms

@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from gateway.api.auth import require_team
-from gateway.api.errors import ApiError, error_body, from_provider_error
+from gateway.api.errors import error_body
 from gateway.core.context import RequestContext
-from gateway.providers.base import ProviderError
+from gateway.errors import GatewayError
 from gateway.settings.team_settings import Team
 
 router = APIRouter()
@@ -20,9 +20,14 @@ router = APIRouter()
 @router.post("/v1/chat/completions")
 async def chat_completions(request: Request, team: Annotated[Team, Depends(require_team)]):
     service = request.app.state.service
-    ctx = RequestContext(team, await read_body(request), read_chaos_header(request))
+    ctx = RequestContext(
+        team,
+        await read_body(request),
+        failing_provider=read_chaos_header(request),
+        conversation_id=request.headers.get("X-Conversation-Id"),
+    )
 
-    if not ctx.body.get("stream"):
+    if not ctx.is_stream:
         answer = await service.answer(ctx)
         return JSONResponse(answer, headers=info_headers(ctx))
 
@@ -38,14 +43,14 @@ async def read_body(request: Request) -> dict:
     try:
         body = await request.json()
     except ValueError:
-        raise ApiError(400, "invalid_json", "the body is not valid JSON") from None
+        raise GatewayError(400, "invalid_json", "the body is not valid JSON") from None
     messages = body.get("messages") if isinstance(body, dict) else None
     if not isinstance(messages, list) or not messages or not all(isinstance(item, dict) for item in messages):
-        raise ApiError(400, "invalid_messages", "'messages' must be a list with at least one message")
+        raise GatewayError(400, "invalid_messages", "'messages' must be a list with at least one message")
     if not isinstance(body.get("model", ""), str):
-        raise ApiError(400, "invalid_model", "'model' must be text")
+        raise GatewayError(400, "invalid_model", "'model' must be text")
     if not isinstance(body.get("stream_options") or {}, dict):
-        raise ApiError(400, "invalid_stream_options", "'stream_options' must be an object")
+        raise GatewayError(400, "invalid_stream_options", "'stream_options' must be an object")
     return body
 
 
@@ -63,9 +68,9 @@ async def to_sse(first: dict, chunks: AsyncIterator[dict]) -> AsyncIterator[str]
             async for chunk in chunks:
                 yield sse_event(chunk)
             yield "data: [DONE]\n\n"
-        except ProviderError as error:
+        except GatewayError as error:
             # The status was already sent, so the error has to travel inside the stream.
-            yield sse_event(error_body(from_provider_error(error)))
+            yield sse_event(error_body(error))
 
 
 def sse_event(data: dict) -> str:

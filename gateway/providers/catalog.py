@@ -1,13 +1,14 @@
 """The models we can use, and the provider that serves each one."""
 
+import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import asyncpg
 import httpx
 
-from gateway.providers.base import Provider
+from gateway.providers.base import Provider, Usage
 from gateway.providers.google import GoogleProvider
 from gateway.providers.openai_compatible import OpenAICompatibleProvider
 from shared.config import Config
@@ -28,10 +29,11 @@ class Model:
     input_price: float  # ₹ for one million tokens
     output_price: float
     quality_score: float  # from 0 to 1, set by our evals
+    extra_body: dict = field(default_factory=dict)  # settings that only this model has, such as "do not think"
 
-
-class NoModelAvailable(Exception):
-    """No enabled model can handle this request."""
+    def cost_micro_inr(self, usage: Usage) -> int:
+        """In millionths of a rupee. The prices are for a million tokens, so the two millions cancel out."""
+        return round(usage.input_tokens * self.input_price + usage.output_tokens * self.output_price)
 
 
 class ModelCatalog:
@@ -68,6 +70,7 @@ async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Co
                 input_price=float(row["input_inr_per_million"]),
                 output_price=float(row["output_inr_per_million"]),
                 quality_score=float(row["quality_score"]),
+                extra_body=json.loads(row["extra_body"]),
             )
             for row in rows
             if row["provider_name"] in providers

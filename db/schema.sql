@@ -19,6 +19,7 @@ CREATE TABLE models (
     supports_tools     BOOLEAN NOT NULL DEFAULT TRUE,
     supports_json      BOOLEAN NOT NULL DEFAULT TRUE,
     quality_score      NUMERIC(4, 3) NOT NULL DEFAULT 0.5 CHECK (quality_score BETWEEN 0 AND 1),
+    extra_body         JSONB NOT NULL DEFAULT '{}',  -- added to every request, for settings only this model has
     enabled            BOOLEAN NOT NULL DEFAULT TRUE,
     UNIQUE (provider_name, name)
 );
@@ -191,12 +192,15 @@ CREATE TABLE traces (
     error_code        TEXT,
     streamed          BOOLEAN NOT NULL DEFAULT FALSE,
     chaos             BOOLEAN NOT NULL DEFAULT FALSE,    -- the request simulated a provider failure
-    cache_hit         BOOLEAN NOT NULL DEFAULT FALSE,
+    private_data      BOOLEAN NOT NULL DEFAULT FALSE,    -- private data was found and replaced
+    json_repaired     BOOLEAN NOT NULL DEFAULT FALSE,    -- the first answer did not match the schema
+    cache             TEXT NOT NULL DEFAULT 'skipped' CHECK (cache IN ('skipped', 'miss', 'hit')),
     input_tokens      INTEGER NOT NULL DEFAULT 0,
     output_tokens     INTEGER NOT NULL DEFAULT 0,
     tokens_estimated  BOOLEAN NOT NULL DEFAULT FALSE,    -- true when the provider sent no count, e.g. the client left early
     cost_inr          NUMERIC(14, 6) NOT NULL DEFAULT 0,
-    saved_inr         NUMERIC(14, 6) NOT NULL DEFAULT 0,
+    check_inr         NUMERIC(14, 6) NOT NULL DEFAULT 0, -- small yes/no checks, paid by the platform and not the team
+    saved_inr         NUMERIC(14, 6) NOT NULL DEFAULT 0, -- what a cache hit would have cost
     latency_ms        INTEGER NOT NULL,
     first_text_ms     INTEGER,              -- wait until the first piece of text; the 'fastest' policy uses it
     overhead_ms       INTEGER,              -- time spent inside the gateway, without the provider
@@ -212,7 +216,7 @@ CREATE TABLE provider_attempts (
     request_id UUID NOT NULL REFERENCES traces (request_id) ON DELETE CASCADE,
     attempt    INTEGER NOT NULL,            -- 1 for the first try, 2 for the next one
     model_id   BIGINT NOT NULL REFERENCES models (id),
-    outcome    TEXT NOT NULL,               -- 'ok', 'timeout', 'rate_limited', 'server_error' and so on
+    outcome    TEXT NOT NULL,               -- 'ok', 'timeout', 'rate_limited', 'breaker_open' and so on
     latency_ms INTEGER NOT NULL,
     PRIMARY KEY (request_id, attempt)
 );

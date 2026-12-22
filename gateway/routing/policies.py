@@ -2,10 +2,16 @@
 
 from abc import ABC, abstractmethod
 
+from gateway.providers.base import Usage
 from gateway.providers.catalog import Model
 from gateway.routing.stats import ModelStats
 
-CHARACTERS_PER_TOKEN = 4  # a rough average, good enough to compare prices
+CHARACTERS_PER_TOKEN = 4  # a rough average for English
+
+
+def estimate_input_tokens(body: dict) -> int:
+    characters = sum(len(str(message.get("content") or "")) for message in body["messages"])
+    return characters // CHARACTERS_PER_TOKEN + 1
 
 
 class RoutingPolicy(ABC):
@@ -21,13 +27,15 @@ class CheapestPolicy(RoutingPolicy):
         self._stats = stats
 
     def score(self, model: Model, body: dict) -> float:
-        characters = sum(len(str(message.get("content") or "")) for message in body["messages"])
-        input_tokens = characters / CHARACTERS_PER_TOKEN
+        return model.cost_micro_inr(self.expected_usage(model, body))
+
+    def expected_usage(self, model: Model, body: dict) -> Usage:
+        """A guess before the call. Budgets use it too, to hold an amount until the real one is known."""
         output_tokens = self._stats.usual_output_tokens(model.id)
         limit = body.get("max_completion_tokens") or body.get("max_tokens")
         if isinstance(limit, int):
             output_tokens = min(output_tokens, limit)
-        return input_tokens * model.input_price + output_tokens * model.output_price
+        return Usage(estimate_input_tokens(body), round(output_tokens))
 
 
 class FastestPolicy(RoutingPolicy):

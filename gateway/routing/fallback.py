@@ -35,8 +35,9 @@ class ModelCall:
 
     models: list[Model]  # in the order to try them
     body: dict
-    attempts: list[Attempt]
     failing_provider: str | None = None  # from the chaos header
+    attempts: list[Attempt] = field(default_factory=list)
+    waited_ms: float = 0  # time spent waiting for providers, which is not the gateway's own time
 
 
 class FallbackCaller:
@@ -70,7 +71,9 @@ class FallbackCaller:
                         waiting_for_text = False
                     usage = piece.usage or usage
                     yield piece
+                    started_waiting = time.perf_counter()
                     piece = await anext(more_pieces, None)
+                    call.waited_ms += (time.perf_counter() - started_waiting) * 1000
             except ProviderError as error:
                 attempt.outcome = error.reason
                 await self._breaker.failed(_breaker_name(attempt.model, call), State.CLOSED)
@@ -109,7 +112,9 @@ class FallbackCaller:
             if error.reason != "server_error" or state is State.TRIAL:
                 raise
         # Wait a random time, so that many requests do not all come back at the same moment.
-        await asyncio.sleep(self._retry_wait_seconds * random.uniform(0.5, 1.5))
+        pause = self._retry_wait_seconds * random.uniform(0.5, 1.5)
+        await asyncio.sleep(pause)
+        call.waited_ms += pause * 1000
         return await self._attempt(model, state, call, send)
 
     async def _attempt(self, model: Model, state: State, call: ModelCall, send: Send) -> tuple:
@@ -120,7 +125,7 @@ class FallbackCaller:
         try:
             if model.provider.name == call.failing_provider:
                 raise ProviderError("server_error", f"{model.provider.name} failed on purpose (chaos header)", 500)
-            result = await send(model, {**call.body, "model": model.name})
+            result = await send(model, {**model.extra_body, **call.body, "model": model.name})
         except ProviderError as error:
             attempt.outcome = error.reason
             if error.can_fallback:
@@ -130,6 +135,7 @@ class FallbackCaller:
             raise
         finally:
             attempt.latency_ms = attempt.ms_so_far()
+            call.waited_ms += attempt.latency_ms
         attempt.outcome = "ok"
         await self._breaker.succeeded(breaker_name, state)
         return result, attempt

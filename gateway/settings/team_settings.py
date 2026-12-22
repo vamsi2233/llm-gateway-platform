@@ -1,8 +1,11 @@
-"""Finds the team that an API key belongs to, and the team's routes."""
+"""Finds the team that an API key belongs to, with all its settings."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 import asyncpg
+
+from gateway.settings.memory_copy import MemoryCopy
 
 
 @dataclass(frozen=True)
@@ -24,7 +27,10 @@ class Team:
     id: int
     name: str
     api_key_id: int
+    rpm: int  # requests per minute for this key
     routes: tuple[Route, ...]
+    monthly_tokens: int | None = None  # None means no limit
+    monthly_inr: Decimal | None = None
 
     def find_route(self, name: str) -> Route:
         """The route with this name. For any other name, the team's default route."""
@@ -33,17 +39,21 @@ class Team:
 
 
 class TeamSettings:
-    # Part 3 adds a copy in memory, so most requests need no database read.
-
     def __init__(self, pool: asyncpg.Pool):
         self._pool = pool
+        self.copy = MemoryCopy()
 
     async def find_by_key_hash(self, key_hash: str) -> Team | None:
+        return await self.copy.get(key_hash, lambda: self._load(key_hash))
+
+    async def _load(self, key_hash: str) -> Team | None:
         team = await self._pool.fetchrow(
             """
-            SELECT teams.id, teams.name, api_keys.id AS api_key_id
+            SELECT teams.id, teams.name, api_keys.id AS api_key_id, api_keys.rpm,
+                   budgets.monthly_tokens, budgets.monthly_inr
             FROM api_keys
             JOIN teams ON teams.id = api_keys.team_id
+            LEFT JOIN budgets ON budgets.team_id = teams.id
             WHERE api_keys.key_hash = $1 AND api_keys.revoked_at IS NULL
             """,
             key_hash,

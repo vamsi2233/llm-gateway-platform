@@ -43,16 +43,18 @@ async def sync_providers(pool: asyncpg.Pool, path: str) -> None:
             for model_name, model in provider["models"].items():
                 model_id = await connection.fetchval(
                     """
-                    INSERT INTO models (provider_name, name, supports_tools, supports_json) VALUES ($1, $2, $3, $4)
+                    INSERT INTO models (provider_name, name, supports_tools, supports_json, extra_body)
+                    VALUES ($1, $2, $3, $4, $5)
                     ON CONFLICT (provider_name, name) DO UPDATE
                     SET supports_tools = excluded.supports_tools, supports_json = excluded.supports_json,
-                        enabled = TRUE
+                        extra_body = excluded.extra_body, enabled = TRUE
                     RETURNING id
                     """,
                     name,
                     model_name,
                     model["supports_tools"],
                     model["supports_json"],
+                    json.dumps(model.get("extra_body", {})),
                 )
                 await save_price(
                     connection,

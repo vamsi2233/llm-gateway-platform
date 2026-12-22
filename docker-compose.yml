@@ -33,6 +33,7 @@ services:
     environment: &environment
       DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
       REDIS_URL: redis://redis:6379/0
+      PLATFORM_DAILY_INR: ${PLATFORM_DAILY_INR:-}
       PROVIDERS_FILE: ${PROVIDERS_FILE:-config/providers.fake.json}
       FAKE_PROVIDER_KEY: ${FAKE_PROVIDER_KEY:-fake}
       MODAL_BASE_URL: ${MODAL_BASE_URL:-}
@@ -45,6 +46,7 @@ services:
 
   gateway:
     build: .
+    stop_grace_period: 40s  # time to finish open streams
     environment: *environment
     ports:
       - "127.0.0.1:8000:8000"
@@ -53,6 +55,17 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_started  # the gateway also works while Redis is down
+
+  # Saves traces in the background. LLM calls keep working while it is stopped.
+  trace-writer:
+    build: .
+    command: python -m trace_writer.main
+    environment: *environment
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
 
   # Pretends to be two LLM providers, so the project runs without any keys.
   fake-provider:

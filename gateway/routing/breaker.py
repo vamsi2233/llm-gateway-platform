@@ -11,18 +11,14 @@ Three keys for each provider:
 """
 
 import logging
-import time
-from collections.abc import Awaitable, Callable
 from enum import Enum
 
-from redis.exceptions import RedisError
-
+from gateway.redis_backup import WithBackup
 from gateway.routing.breaker_store import BreakerStore, MemoryBreakerStore
 
 log = logging.getLogger("gateway")
 
 FORGET_SECONDS = 3600  # an open breaker is forgotten after an hour without any calls
-REDIS_RETRY_SECONDS = 5  # after a Redis error, use memory for this long before trying Redis again
 
 
 class State(Enum):
@@ -39,9 +35,7 @@ class CircuitBreaker:
         window_seconds: float = 30,
         pause_seconds: float = 20,
     ):
-        self._shared = shared
-        self._local = MemoryBreakerStore()
-        self._use_local_until = 0.0
+        self._store = WithBackup(shared, MemoryBreakerStore())
         self._max_failures = max_failures
         self._window_seconds = window_seconds
         self._pause_seconds = pause_seconds
@@ -57,14 +51,14 @@ class CircuitBreaker:
             is_first = await store.set(f"breaker:{name}:pause", self._pause_seconds, only_if_missing=True)
             return State.TRIAL if is_first else State.OPEN
 
-        return await self._run(check_in)
+        return await self._store.run(check_in)
 
     async def succeeded(self, name: str, state: State) -> None:
         """'state' is what check() returned for this call."""
         if state is State.CLOSED:
             return  # the normal case needs no write at all
         log.warning("breaker closed: %s", name)
-        await self._run(
+        await self._store.run(
             lambda store: store.delete(f"breaker:{name}:open", f"breaker:{name}:pause", f"breaker:{name}:failures")
         )
 
@@ -79,14 +73,4 @@ class CircuitBreaker:
             await store.set(f"breaker:{name}:open", FORGET_SECONDS)
             await store.set(f"breaker:{name}:pause", self._pause_seconds)
 
-        await self._run(count_in)
-
-    async def _run(self, action: Callable[[BreakerStore], Awaitable]):
-        """Use Redis, or our own memory while Redis is down."""
-        if time.monotonic() >= self._use_local_until:
-            try:
-                return await action(self._shared)
-            except RedisError as error:
-                log.warning("Redis is not available, the breaker uses memory: %s", type(error).__name__)
-                self._use_local_until = time.monotonic() + REDIS_RETRY_SECONDS
-        return await action(self._local)
+        await self._store.run(count_in)

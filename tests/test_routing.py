@@ -2,8 +2,9 @@
 
 import pytest
 
+from gateway.errors import GatewayError
 from gateway.providers.base import Provider
-from gateway.providers.catalog import Model, ModelCatalog, NoModelAvailable
+from gateway.providers.catalog import Model, ModelCatalog
 from gateway.routing.router import Router, alternate_providers
 from gateway.routing.stats import ModelStats
 from gateway.settings.team_settings import Route, Team
@@ -32,7 +33,7 @@ def order(models, policy="cheapest", stats=None, allowed=(), **body) -> list[int
         Route(1, "default", policy, True, frozenset(allowed)),
         Route(2, "reports", "best", False, frozenset()),
     )
-    team = Team(1, "team", 1, routes)
+    team = Team(1, "team", 1, 60, routes)
     body = {"messages": [{"role": "user", "content": "hello"}], **body}
     _, result = Router(ModelCatalog(models), stats or ModelStats()).order(team, body)
     return [model.id for model in result]
@@ -96,7 +97,7 @@ def test_only_models_that_can_do_the_job():
     assert order([basic, CHEAP]) == [3, 1]
     assert order([basic, CHEAP], tools=[{}]) == [1]
     assert order([basic, CHEAP], response_format={"type": "json_schema"}) == [1]
-    with pytest.raises(NoModelAvailable):
+    with pytest.raises(GatewayError):
         order([basic], tools=[{}])
 
 

@@ -1,6 +1,8 @@
 """Step 6: decide which models to try, and in which order."""
 
-from gateway.providers.catalog import Model, ModelCatalog, NoModelAvailable
+from gateway.errors import GatewayError
+from gateway.providers.base import Usage
+from gateway.providers.catalog import Model, ModelCatalog
 from gateway.routing.policies import BestQualityPolicy, CheapestPolicy, FastestPolicy
 from gateway.routing.stats import ModelStats
 from gateway.settings.team_settings import Route, Team
@@ -22,7 +24,7 @@ class Router:
         route = team.find_route(requested)
         models = [model for model in self._catalog.models if route.allows(model.id) and _can_handle(model, body)]
         if not models:
-            raise NoModelAvailable
+            raise GatewayError(503, "no_model_available", "no model can handle this request", "server_error")
 
         # Sort by price first. The second sort keeps that order for models with equal scores.
         models.sort(key=lambda model: self._cheapest.score(model, body))
@@ -30,6 +32,11 @@ class Router:
         # If the client named a real model, it goes first and the others are its backup.
         models.sort(key=lambda model: model.name != requested)
         return route, alternate_providers(models)
+
+    def estimate(self, team: Team, body: dict) -> tuple[Model, Usage]:
+        """The model that would go first, and a guess of the tokens it will use."""
+        _, models = self.order(team, body)
+        return models[0], self._cheapest.expected_usage(models[0], body)
 
 
 def _can_handle(model: Model, body: dict) -> bool:

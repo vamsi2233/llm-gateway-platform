@@ -6,6 +6,7 @@ import os
 import socket
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import asyncpg
@@ -13,6 +14,9 @@ import pytest
 import uvicorn
 from openai import OpenAI
 from redis import Redis
+
+from shared.redis import connect_redis
+from shared.trace import Trace
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://tomato:tomato@localhost:5432/tomato_test")
 REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")  # tests empty this Redis database
@@ -86,6 +90,49 @@ def clean_start():
     fake_provider.received.clear()
     with Redis.from_url(REDIS_URL) as redis:
         redis.flushdb()
+
+
+@pytest.fixture
+def new_client(gateway):
+    """Create a team with its own settings, and return an OpenAI client that uses its key."""
+
+    def create(**settings) -> OpenAI:
+        async def create_team_in_database() -> str:
+            from control_api.teams import create_team
+
+            async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
+                return await create_team(pool, f"team-{uuid.uuid4()}", **settings)
+
+        return OpenAI(base_url=f"{gateway[0]}/v1", api_key=asyncio.run(create_team_in_database()), max_retries=0)
+
+    return create
+
+
+@pytest.fixture
+def saved_trace(gateway):
+    """Do what the trace writer does, then return one trace from Postgres."""
+
+    def find(request_id: str) -> asyncpg.Record:
+        async def write_and_find():
+            from trace_writer import main as writer
+
+            redis = connect_redis(REDIS_URL, timeout_seconds=None)
+            async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
+                await writer.create_group(redis)
+                for _ in range(20):
+                    entries = await writer.read_batch(redis, "test", wait_ms=100)
+                    await writer.save_batch(pool, [Trace.from_json(fields["trace"]) for _, fields in entries])
+                    row = await pool.fetchrow("SELECT * FROM traces WHERE request_id = $1", request_id)
+                    if row:
+                        attempts = await pool.fetch(
+                            "SELECT outcome FROM provider_attempts WHERE request_id = $1 ORDER BY attempt", request_id
+                        )
+                        return row, [attempt["outcome"] for attempt in attempts]
+            pytest.fail("the trace was not saved")
+
+        return asyncio.run(write_and_find())
+
+    return find
 
 
 @pytest.fixture
