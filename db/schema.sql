@@ -138,6 +138,8 @@ CREATE TABLE test_cases (
 CREATE TABLE eval_runs (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     dataset_id  BIGINT NOT NULL REFERENCES datasets (id),
+    prompt_version_ids BIGINT[] NOT NULL CHECK (cardinality(prompt_version_ids) > 0),  -- the versions to compare
+    model_ids   BIGINT[] NOT NULL CHECK (cardinality(model_ids) > 0),                  -- the models to compare
     status      TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed')),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at TIMESTAMPTZ
@@ -179,11 +181,16 @@ CREATE TABLE traces (
     request_id        UUID PRIMARY KEY,     -- a repeated ID is ignored, so nothing is counted twice
     created_at        TIMESTAMPTZ NOT NULL,
     team_id           BIGINT REFERENCES teams (id),      -- empty when the key was not valid
+    api_key_id        BIGINT REFERENCES api_keys (id),
+    route_id          BIGINT REFERENCES routes (id) ON DELETE SET NULL,
+    requested_model   TEXT,                 -- what the client asked for, such as 'auto'
     conversation_id   TEXT,
     model_id          BIGINT REFERENCES models (id),     -- the model that answered, if any
     prompt_version_id BIGINT REFERENCES prompt_versions (id),
     status_code       INTEGER NOT NULL,
     error_code        TEXT,
+    streamed          BOOLEAN NOT NULL DEFAULT FALSE,
+    chaos             BOOLEAN NOT NULL DEFAULT FALSE,    -- the request simulated a provider failure
     cache_hit         BOOLEAN NOT NULL DEFAULT FALSE,
     input_tokens      INTEGER NOT NULL DEFAULT 0,
     output_tokens     INTEGER NOT NULL DEFAULT 0,
@@ -191,6 +198,7 @@ CREATE TABLE traces (
     cost_inr          NUMERIC(14, 6) NOT NULL DEFAULT 0,
     saved_inr         NUMERIC(14, 6) NOT NULL DEFAULT 0,
     latency_ms        INTEGER NOT NULL,
+    first_text_ms     INTEGER,              -- wait until the first piece of text; the 'fastest' policy uses it
     overhead_ms       INTEGER,              -- time spent inside the gateway, without the provider
     request           JSONB,                -- private data is already replaced
     response          JSONB

@@ -44,6 +44,14 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [27](#27-stop-the-provider-call-when-the-client-leaves) | Stop the provider call when the client leaves | Accepted |
 | [28](#28-keep-a-copy-of-settings-in-memory) | Keep a copy of settings in memory | Accepted |
 | [29](#29-run-embeddings-inside-the-gateway) | Run embeddings inside the gateway | Accepted |
+| **From the design review** | | |
+| [30](#30-folders-by-feature) | Folders by feature | Proposed |
+| [31](#31-confirm-a-close-cache-match-with-a-small-model) | Confirm a close cache match with a small model | Proposed |
+| [32](#32-confirm-a-possible-blocked-topic-with-a-small-model) | Confirm a possible blocked topic with a small model | Proposed |
+| [33](#33-limit-embedding-work) | Limit embedding work | Proposed |
+| [34](#34-cap-what-the-public-link-can-spend) | Cap what the public link can spend | Proposed |
+| [35](#35-save-usage-before-finishing-the-answer) | Save usage before finishing the answer | Proposed |
+| [36](#36-finish-open-streams-before-stopping) | Finish open streams before stopping | Proposed |
 
 ---
 
@@ -387,3 +395,80 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 **What it costs:** gateway CPU and memory. We expect this to be the first limit at 10x traffic.
 
 **Look again when:** embedding work slows down the gateway in the load test.
+
+---
+
+## From the design review
+
+[DESIGN-REVIEW.md](DESIGN-REVIEW.md) has the measurements behind these.
+
+### 30. Folders by feature
+
+**Choice:** `gateway/` is split by what the code does: `api`, `core`, `limits`, `settings`, `guardrails`, `cache`, `routing`, `providers` and `tracing`. Imports go one way: `api` uses `core`, and `core` uses the rest.
+
+**Why:** everything about one feature is in one place, and the folders follow the eight steps.
+
+**Other options**
+- Folders by type, such as `controllers/` and `services/`. Familiar, but each feature is spread over several folders.
+- No folders. Fine for a small service, but the gateway has around 20 files.
+
+**What it costs:** more folders, some with a single file.
+
+### 31. Confirm a close cache match with a small model
+
+**Choice:** would replace [decision 16](#16-a-strict-cache-that-each-team-can-adjust).
+
+1. The same question, word for word, is answered from the cache at once.
+2. Otherwise, similarity finds the closest saved question. The threshold is lower, 0.80 by default, and each team can change it.
+3. If the numbers or IDs differ, it is not a match.
+4. A small, cheap model is asked whether the saved answer fully answers the new question. Only a "yes" serves it.
+
+**Why:** in our test, 0.95 found 2 of 10 rephrased questions and still matched 3 of 10 different ones.
+
+**Other option:** keep similarity only. It needs no extra call, but finds little and can serve a wrong answer.
+
+**What it costs:** a small model call for each possible match, so a rephrased question is not instant. If the check fails or is slow, we treat it as not found.
+
+### 32. Confirm a possible blocked topic with a small model
+
+**Choice:** would extend [decision 18](#18-blocked-topics-by-words-and-meaning). A blocked word still refuses at once. If the meaning is only somewhat close to a topic, a small model decides.
+
+**Why:** in our test, a harmless cricket question scored higher than a clearly political one.
+
+**Other option:** similarity only. It is faster, but blocks harmless messages and misses real ones.
+
+**What it costs:** an extra call for unclear messages, only for teams that block topics. If the check fails, we use the similarity score alone.
+
+### 33. Limit embedding work
+
+**Choice:** questions over about 60 words use only the word-for-word cache. If the embedding queue is busy for more than 20 ms, the request skips the semantic cache. Blocked topics are always checked.
+
+**Why:** 50 long questions at once waited almost 2 seconds in our test.
+
+**Other option:** a separate embedding service. It is the right answer at 10x, but not needed yet.
+
+**What it costs:** some possible cache hits are missed when the gateway is busy.
+
+### 34. Cap what the public link can spend
+
+**Choice:** teams made by the test hook get a small default budget. The whole platform has a daily ₹ limit, and each provider key has its own credit limit.
+
+**Why:** the live link and its test hooks are public for over a month.
+
+**What it costs:** if someone uses up the daily limit, real testers get a `429` until the next day.
+
+### 35. Save usage before finishing the answer
+
+**Choice:** the real tokens and ₹ are counted in Redis before the last piece of the answer is sent. The trace is still saved in the background.
+
+**Why:** a client that sends its next request straight away must already see the updated budget.
+
+**What it costs:** one short Redis call before the answer ends.
+
+### 36. Finish open streams before stopping
+
+**Choice:** when a gateway copy is told to stop, it takes no new requests, lets open streams finish for up to 30 seconds, and sends its waiting traces.
+
+**Why:** otherwise each deployment cuts off answers and loses traces.
+
+**What it costs:** deployments take a little longer.
