@@ -32,6 +32,7 @@ services:
     command: python -m scripts.sync_providers
     environment: &environment
       DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
+      REDIS_URL: redis://redis:6379/0
       PROVIDERS_FILE: ${PROVIDERS_FILE:-config/providers.fake.json}
       FAKE_PROVIDER_KEY: ${FAKE_PROVIDER_KEY:-fake}
       MODAL_BASE_URL: ${MODAL_BASE_URL:-}
@@ -50,8 +51,10 @@ services:
     depends_on:
       setup:
         condition: service_completed_successfully
+      redis:
+        condition: service_started  # the gateway also works while Redis is down
 
-  # Pretends to be an LLM provider, so the project runs without any keys.
+  # Pretends to be two LLM providers, so the project runs without any keys.
   fake-provider:
     build: .
     command: uvicorn tests.fake_provider:app --host 0.0.0.0 --port 9001

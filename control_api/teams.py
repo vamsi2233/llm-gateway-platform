@@ -5,7 +5,7 @@ import asyncpg
 from shared.keys import hash_key, new_key
 
 
-async def create_team(pool: asyncpg.Pool, name: str, rpm: int = 60) -> str:
+async def create_team(pool: asyncpg.Pool, name: str, rpm: int = 60, policy: str = "cheapest") -> str:
     """Create a team with one key and a default route. Returns the key, which is shown only once."""
     key = new_key()
     async with pool.acquire() as connection, connection.transaction():
@@ -18,7 +18,8 @@ async def create_team(pool: asyncpg.Pool, name: str, rpm: int = 60) -> str:
             rpm,
         )
         await connection.execute(
-            "INSERT INTO routes (team_id, name, policy, is_default) VALUES ($1, 'default', 'cheapest', TRUE)",
+            "INSERT INTO routes (team_id, name, policy, is_default) VALUES ($1, 'default', $2, TRUE)",
             team_id,
+            policy,
         )
     return key

@@ -24,6 +24,10 @@ class Model:
     name: str
     provider: Provider
     supports_tools: bool
+    supports_json: bool
+    input_price: float  # ₹ for one million tokens
+    output_price: float
+    quality_score: float  # from 0 to 1, set by our evals
 
 
 class NoModelAvailable(Exception):
@@ -33,19 +37,6 @@ class NoModelAvailable(Exception):
 class ModelCatalog:
     def __init__(self, models: list[Model]):
         self.models = models
-
-    def pick(self, requested: str, needs_tools: bool) -> Model:
-        """Use the requested model if we know it. Any other name, such as 'auto', gets the first one.
-
-        Part 2 replaces "the first one" with the team's routing policy.
-        """
-        usable = [model for model in self.models if model.supports_tools or not needs_tools]
-        for model in usable:
-            if model.name == requested:
-                return model
-        if not usable:
-            raise NoModelAvailable
-        return usable[0]
 
 
 async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Config) -> ModelCatalog:
@@ -58,10 +49,26 @@ async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Co
         provider_class = SPECIAL_PROVIDERS.get(row["name"], OpenAICompatibleProvider)
         providers[row["name"]] = provider_class(row["name"], row["base_url"], api_key, client, config)
 
-    rows = await pool.fetch("SELECT id, name, provider_name, supports_tools FROM models WHERE enabled ORDER BY id")
+    rows = await pool.fetch(
+        """
+        SELECT DISTINCT ON (models.id) models.*, input_inr_per_million, output_inr_per_million
+        FROM models JOIN model_prices ON model_prices.model_id = models.id
+        WHERE models.enabled
+        ORDER BY models.id, model_prices.valid_from DESC  -- the first row for each model has the latest price
+        """
+    )
     return ModelCatalog(
         [
-            Model(row["id"], row["name"], providers[row["provider_name"]], row["supports_tools"])
+            Model(
+                id=row["id"],
+                name=row["name"],
+                provider=providers[row["provider_name"]],
+                supports_tools=row["supports_tools"],
+                supports_json=row["supports_json"],
+                input_price=float(row["input_inr_per_million"]),
+                output_price=float(row["output_inr_per_million"]),
+                quality_score=float(row["quality_score"]),
+            )
             for row in rows
             if row["provider_name"] in providers
         ]

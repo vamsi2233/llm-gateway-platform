@@ -17,6 +17,7 @@ class ProviderAnswer:
 
     body: dict
     usage: Usage | None = None  # in a stream, only one piece carries it, near the end
+    has_text: bool = True  # False for a piece that has only thinking or token counts, and no text or tool call
 
 
 class ProviderError(Exception):

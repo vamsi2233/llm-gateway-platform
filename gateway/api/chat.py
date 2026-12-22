@@ -20,7 +20,7 @@ router = APIRouter()
 @router.post("/v1/chat/completions")
 async def chat_completions(request: Request, team: Annotated[Team, Depends(require_team)]):
     service = request.app.state.service
-    ctx = RequestContext(team, await read_body(request))
+    ctx = RequestContext(team, await read_body(request), read_chaos_header(request))
 
     if not ctx.body.get("stream"):
         answer = await service.answer(ctx)
@@ -49,6 +49,12 @@ async def read_body(request: Request) -> dict:
     return body
 
 
+def read_chaos_header(request: Request) -> str | None:
+    """'X-Tomato-Chaos: fail-provider=google' makes us treat google as failing for this request."""
+    action, _, provider = request.headers.get("X-Tomato-Chaos", "").partition("=")
+    return provider.strip() or None if action.strip().lower() == "fail-provider" else None
+
+
 async def to_sse(first: dict, chunks: AsyncIterator[dict]) -> AsyncIterator[str]:
     """Server-sent events: each piece is one 'data:' line followed by an empty line."""
     async with aclosing(chunks):  # stops the provider call if the client leaves
@@ -71,4 +77,6 @@ def info_headers(ctx: RequestContext) -> dict[str, str]:
         "X-Request-Id": ctx.request_id,
         "X-Tomato-Provider": ctx.model.provider.name,
         "X-Tomato-Model": ctx.model.name,
+        "X-Tomato-Route": ctx.route.name,
+        "X-Tomato-Fallback": "true" if ctx.used_fallback else "false",
     }

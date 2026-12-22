@@ -2,7 +2,7 @@
   "usd_to_inr": 90,
   "providers": {
     "fake": {
-      "base_url": "http://fake-provider:9001/v1",
+      "base_url": "http://fake-provider:9001/fake/v1",
       "api_key_env": "FAKE_PROVIDER_KEY",
       "models": {
         "fake-small": {
@@ -10,6 +10,18 @@
           "supports_json": true,
           "input_usd_per_million": 0.10,
           "output_usd_per_million": 0.40
+        }
+      }
+    },
+    "fake-backup": {
+      "base_url": "http://fake-provider:9001/fake-backup/v1",
+      "api_key_env": "FAKE_PROVIDER_KEY",
+      "models": {
+        "fake-large": {
+          "supports_tools": true,
+          "supports_json": true,
+          "input_usd_per_million": 0.20,
+          "output_usd_per_million": 0.80
         }
       }
     }

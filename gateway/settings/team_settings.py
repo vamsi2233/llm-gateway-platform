@@ -1,4 +1,4 @@
-"""Finds the team that an API key belongs to."""
+"""Finds the team that an API key belongs to, and the team's routes."""
 
 from dataclasses import dataclass
 
@@ -6,10 +6,30 @@ import asyncpg
 
 
 @dataclass(frozen=True)
+class Route:
+    """A name that clients can use instead of a model name. Its policy decides which model goes first."""
+
+    id: int
+    name: str
+    policy: str  # 'cheapest', 'fastest' or 'best'
+    is_default: bool
+    model_ids: frozenset[int]  # the models this route may use; empty means all of them
+
+    def allows(self, model_id: int) -> bool:
+        return not self.model_ids or model_id in self.model_ids
+
+
+@dataclass(frozen=True)
 class Team:
     id: int
     name: str
     api_key_id: int
+    routes: tuple[Route, ...]
+
+    def find_route(self, name: str) -> Route:
+        """The route with this name. For any other name, the team's default route."""
+        by_name = {route.name: route for route in self.routes}
+        return by_name.get(name) or next(route for route in self.routes if route.is_default)
 
 
 class TeamSettings:
@@ -19,7 +39,7 @@ class TeamSettings:
         self._pool = pool
 
     async def find_by_key_hash(self, key_hash: str) -> Team | None:
-        row = await self._pool.fetchrow(
+        team = await self._pool.fetchrow(
             """
             SELECT teams.id, teams.name, api_keys.id AS api_key_id
             FROM api_keys
@@ -28,4 +48,14 @@ class TeamSettings:
             """,
             key_hash,
         )
-        return Team(**row) if row else None
+        if team is None:
+            return None
+        routes = await self._pool.fetch(
+            """
+            SELECT id, name, policy, is_default,
+                   ARRAY(SELECT model_id FROM route_models WHERE route_id = routes.id) AS model_ids
+            FROM routes WHERE team_id = $1
+            """,
+            team["id"],
+        )
+        return Team(**team, routes=tuple(Route(**{**row, "model_ids": frozenset(row["model_ids"])}) for row in routes))

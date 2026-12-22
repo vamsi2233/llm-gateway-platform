@@ -66,7 +66,7 @@ class OpenAICompatibleProvider(Provider):
                 chunk = self._parse(line.removeprefix("data:"))
                 started = started or _has_output(chunk)
                 finished = finished or _is_finished(chunk)
-                held_back.append(ProviderAnswer(chunk, _read_usage(chunk)))
+                held_back.append(ProviderAnswer(chunk, _read_usage(chunk), _has_text(chunk)))
                 if started:
                     for piece in held_back:
                         yield piece
@@ -113,12 +113,18 @@ class OpenAICompatibleProvider(Provider):
 
 
 def _has_output(chunk: dict) -> bool:
-    """True once the model has written text, asked for a tool, or finished."""
+    """True once the model has written or thought something, asked for a tool, or finished."""
     for choice in chunk.get("choices") or []:
         delta = choice.get("delta") or {}
         if choice.get("finish_reason") or any(value for key, value in delta.items() if key != "role"):
             return True
     return False
+
+
+def _has_text(chunk: dict) -> bool:
+    """True if the user can see something in this piece. Thinking does not count."""
+    deltas = [choice.get("delta") or {} for choice in chunk.get("choices") or []]
+    return any(delta.get("content") or delta.get("tool_calls") for delta in deltas)
 
 
 def _is_finished(chunk: dict) -> bool:
