@@ -52,7 +52,7 @@ Others report the same:
 
 Blocked topics have the same problem. "Who won the cricket match yesterday?" scored 0.565 against the topic "cricket betting". "Is the prime minister doing a good job?" scored only 0.192 against "politics".
 
-**Proposed fix:** similarity finds possible matches, and a small model confirms them. See decisions [31](DECISIONS.md#31-confirm-a-close-cache-match-with-a-small-model) and [32](DECISIONS.md#32-confirm-a-possible-blocked-topic-with-a-small-model).
+**Fix:** similarity finds possible matches, and a small model can confirm them. See decisions [31](DECISIONS.md#31-an-optional-model-check-for-close-cache-matches) and [32](DECISIONS.md#32-confirm-a-possible-blocked-topic-with-a-small-model).
 
 ## 3. Embeddings can break the latency target
 
@@ -65,7 +65,7 @@ Measured with one processor thread for each embedding:
 
 This is the worst case, where all 50 requests arrive in the same instant. Real traffic is more spread out, but a load test can start exactly like this.
 
-**Proposed fix:** limit this work. See decision [33](DECISIONS.md#33-limit-embedding-work).
+**Fix:** limit this work. See decision [33](DECISIONS.md#33-limit-embedding-work).
 
 ## 4. Smaller gaps
 

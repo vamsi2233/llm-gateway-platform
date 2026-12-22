@@ -10,17 +10,17 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | # | Decision | Status |
 | --- | --- | --- |
 | **System** | | |
-| [1](#1-five-services-split-by-hot-path) | Five services, split by hot path | Proposed |
-| [2](#2-one-repo-with-a-small-shared-folder) | One repo with a small shared folder | Proposed |
+| [1](#1-five-services-split-by-hot-path) | Five services, split by hot path | Accepted |
+| [2](#2-one-repo-with-a-small-shared-folder) | One repo with a small shared folder | Accepted |
 | [3](#3-python-for-every-service) | Python for every service | Accepted |
 | [4](#4-traces-in-postgres) | Traces in Postgres | Accepted |
 | [5](#5-redis-streams-as-the-trace-queue) | Redis Streams as the trace queue | Proposed |
 | **Gateway code** | | |
 | [6](#6-one-method-runs-the-eight-steps) | One method runs the eight steps | Accepted |
-| [7](#7-abstract-classes-only-where-there-are-two-real-versions) | Abstract classes only where there are two real versions | Proposed |
+| [7](#7-abstract-classes-only-where-there-are-two-real-versions) | Abstract classes only where there are two real versions | Accepted |
 | [8](#8-providers-are-data-in-providersjson) | Providers are data, in `providers.json` | Accepted |
-| [9](#9-the-error-says-whether-fallback-is-allowed) | The error says whether fallback is allowed | Proposed |
-| [10](#10-some-work-runs-once-per-request-some-once-per-attempt) | Some work runs once per request, some once per attempt | Proposed |
+| [9](#9-the-error-says-whether-fallback-is-allowed) | The error says whether fallback is allowed | Accepted |
+| [10](#10-some-work-runs-once-per-request-some-once-per-attempt) | Some work runs once per request, some once per attempt | Accepted |
 | **Reliability and money** | | |
 | [11](#11-keep-serving-when-redis-is-down) | Keep serving when Redis is down | Accepted |
 | [12](#12-no-fallback-after-the-first-piece-of-a-stream) | No fallback after the first piece of a stream | Proposed |
@@ -45,13 +45,14 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [28](#28-keep-a-copy-of-settings-in-memory) | Keep a copy of settings in memory | Accepted |
 | [29](#29-run-embeddings-inside-the-gateway) | Run embeddings inside the gateway | Accepted |
 | **From the design review** | | |
-| [30](#30-folders-by-feature) | Folders by feature | Proposed |
-| [31](#31-confirm-a-close-cache-match-with-a-small-model) | Confirm a close cache match with a small model | Proposed |
-| [32](#32-confirm-a-possible-blocked-topic-with-a-small-model) | Confirm a possible blocked topic with a small model | Proposed |
-| [33](#33-limit-embedding-work) | Limit embedding work | Proposed |
-| [34](#34-cap-what-the-public-link-can-spend) | Cap what the public link can spend | Proposed |
-| [35](#35-save-usage-before-finishing-the-answer) | Save usage before finishing the answer | Proposed |
-| [36](#36-finish-open-streams-before-stopping) | Finish open streams before stopping | Proposed |
+| [30](#30-folders-by-feature) | Folders by feature | Accepted |
+| [31](#31-an-optional-model-check-for-close-cache-matches) | An optional model check for close cache matches | Accepted |
+| [32](#32-confirm-a-possible-blocked-topic-with-a-small-model) | Confirm a possible blocked topic with a small model | Accepted |
+| [33](#33-limit-embedding-work) | Limit embedding work | Accepted |
+| [34](#34-cap-what-the-public-link-can-spend) | Cap what the public link can spend | Accepted |
+| [35](#35-save-usage-before-finishing-the-answer) | Save usage before finishing the answer | Accepted |
+| [36](#36-finish-open-streams-before-stopping) | Finish open streams before stopping | Accepted |
+| [37](#37-delete-trace-text-after-7-days) | Delete trace text after 7 days | Accepted |
 
 ---
 
@@ -121,9 +122,9 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 
 ### 6. One method runs the eight steps
 
-**Choice:** `GatewayService.handle` calls each step in order. The trace is recorded in one `finally` block.
+**Choice:** `GatewayService` calls each step in order. The steps before the LLM call are in one shared method, used by both whole and streamed answers. The trace is recorded in a `finally` block.
 
-**Why:** the whole flow can be read in one place. With one `finally` block, no early exit can forget to record a trace.
+**Why:** the whole flow can be read in one place. With `finally`, no early exit can forget to record a trace.
 
 **Other option:** a list of `Step` objects run by a loop (Chain of Responsibility). Bifrost works this way because outside developers add plugins. Nobody outside adds steps to this gateway, and the flow is harder to follow.
 
@@ -148,7 +149,7 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 
 ### 8. Providers are data, in `providers.json`
 
-**Choice:** provider URLs, model names, features and prices live in `providers.json`. At startup they are copied into Postgres, so routes and traces can point at them. The file holds the name of each key's environment variable, never the key.
+**Choice:** provider URLs, model names, features and prices live in `providers.json`. At startup they are copied into Postgres, so routes and traces can point at them. The file holds the name of each key's environment variable, never the key. Prices are in US dollars, as providers publish them, next to one exchange rate to ₹.
 
 **Why:** adding an OpenAI-compatible provider needs no new code. The setup is visible in Git with its history.
 
@@ -165,7 +166,8 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 | Error | Fall back? |
 | --- | --- |
 | Timeout, connection error, `429`, `5xx` | Yes |
-| `400`, because the request itself is wrong | No, every provider would refuse it |
+| `401`, `402`, `403`, `404`: our key, credit or model name is wrong at this provider | Yes, another provider can still answer |
+| `400`, `413`, `422`: the request itself is wrong | No, every provider would refuse it |
 
 **Why:** only the provider class knows what its error means. The fallback code just reads the flag.
 
@@ -414,20 +416,22 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 
 **What it costs:** more folders, some with a single file.
 
-### 31. Confirm a close cache match with a small model
+### 31. An optional model check for close cache matches
 
-**Choice:** would replace [decision 16](#16-a-strict-cache-that-each-team-can-adjust).
+**Choice:** we build the cache in two stages.
 
-1. The same question, word for word, is answered from the cache at once.
-2. Otherwise, similarity finds the closest saved question. The threshold is lower, 0.80 by default, and each team can change it.
-3. If the numbers or IDs differ, it is not a match.
-4. A small, cheap model is asked whether the saved answer fully answers the new question. Only a "yes" serves it.
+1. **What the brief asks for:** embeddings, a threshold and expiry time for each team, team isolation, and free checks that numbers and words like "not" match. This follows [decision 16](#16-a-strict-cache-that-each-team-can-adjust).
+2. **An optional check, on or off for each team:** a small, cheap model is asked whether the saved answer fully answers the new question. With the check on, a lower threshold is safe, because only a "yes" serves the answer.
 
-**Why:** in our test, 0.95 found 2 of 10 rephrased questions and still matched 3 of 10 different ones.
+We test the same question pairs with the check on and off, then choose the default from the results.
 
-**Other option:** keep similarity only. It needs no extra call, but finds little and can serve a wrong answer.
+**Why:** in our test, a threshold of 0.95 found 2 of 10 rephrased questions and still matched 3 of 10 different ones. Building it in two stages means the required part never depends on the extra part.
 
-**What it costs:** a small model call for each possible match, so a rephrased question is not instant. If the check fails or is slow, we treat it as not found.
+**Other options**
+- Similarity only. It needs no extra call, but finds little and can serve a wrong answer.
+- Start the check and the real call together. Nobody waits for the check, but we often pay for a call that we then cancel.
+
+**What it costs:** we expect about half a second for each possible match, not measured yet. If the check fails or is slow, we treat it as not found.
 
 ### 32. Confirm a possible blocked topic with a small model
 
@@ -472,3 +476,13 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 **Why:** otherwise each deployment cuts off answers and loses traces.
 
 **What it costs:** deployments take a little longer.
+
+### 37. Delete trace text after 7 days
+
+**Choice:** a trace keeps its messages and answer for 7 days. The numbers, such as tokens, ₹ and latency, stay. The trace writer cleans up once an hour, and also removes expired cache entries.
+
+**Why:** the text is most of the storage and is only useful for recent problems. The dashboard needs only the numbers.
+
+**Other option:** keep everything. At our assumed traffic, the text alone would be about 0.8 GB a day.
+
+**What it costs:** an old conversation can no longer be read.
