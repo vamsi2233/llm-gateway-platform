@@ -1,0 +1,17 @@
+{
+  "usd_to_inr": 90,
+  "providers": {
+    "fake": {
+      "base_url": "http://fake-provider:9001/v1",
+      "api_key_env": "FAKE_PROVIDER_KEY",
+      "models": {
+        "fake-small": {
+          "supports_tools": true,
+          "supports_json": true,
+          "input_usd_per_million": 0.10,
+          "output_usd_per_million": 0.40
+        }
+      }
+    }
+  }
+}

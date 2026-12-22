@@ -1,0 +1,63 @@
+"""The models we can use, and the provider that serves each one."""
+
+import logging
+import os
+from dataclasses import dataclass
+
+import asyncpg
+import httpx
+
+from gateway.providers.base import Provider
+from gateway.providers.openai_compatible import OpenAICompatibleProvider
+from shared.config import Config
+
+log = logging.getLogger("gateway")
+
+
+@dataclass(frozen=True)
+class Model:
+    id: int
+    name: str
+    provider: Provider
+    supports_tools: bool
+
+
+class NoModelAvailable(Exception):
+    """No enabled model can handle this request."""
+
+
+class ModelCatalog:
+    def __init__(self, models: list[Model]):
+        self._models = models
+
+    def pick(self, requested: str, needs_tools: bool) -> Model:
+        """Use the requested model if we know it. Any other name, such as 'auto', gets the first one.
+
+        Part 2 replaces "the first one" with the team's routing policy.
+        """
+        usable = [model for model in self._models if model.supports_tools or not needs_tools]
+        for model in usable:
+            if model.name == requested:
+                return model
+        if not usable:
+            raise NoModelAvailable
+        return usable[0]
+
+
+async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Config) -> ModelCatalog:
+    providers: dict[str, Provider] = {}
+    for row in await pool.fetch("SELECT name, base_url, api_key_env FROM providers WHERE enabled"):
+        api_key = os.environ.get(row["api_key_env"])
+        if not api_key:
+            log.warning("provider %s is off: %s is not set", row["name"], row["api_key_env"])
+            continue
+        providers[row["name"]] = OpenAICompatibleProvider(row["name"], row["base_url"], api_key, client, config)
+
+    rows = await pool.fetch("SELECT id, name, provider_name, supports_tools FROM models WHERE enabled ORDER BY id")
+    return ModelCatalog(
+        [
+            Model(row["id"], row["name"], providers[row["provider_name"]], row["supports_tools"])
+            for row in rows
+            if row["provider_name"] in providers
+        ]
+    )
