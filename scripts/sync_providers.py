@@ -25,6 +25,9 @@ async def sync_providers(pool: asyncpg.Pool, path: str) -> None:
         await connection.execute("UPDATE models SET enabled = FALSE")
 
         for name, provider in file["providers"].items():
+            base_url = os.path.expandvars(provider["base_url"])  # fills in names such as $MODAL_BASE_URL
+            if "$" in base_url:
+                raise SystemExit(f"{provider['base_url']} for {name} needs an environment variable that is not set")
             await connection.execute(
                 """
                 INSERT INTO providers (name, base_url, api_key_env) VALUES ($1, $2, $3)
@@ -32,7 +35,7 @@ async def sync_providers(pool: asyncpg.Pool, path: str) -> None:
                 SET base_url = excluded.base_url, api_key_env = excluded.api_key_env, enabled = TRUE
                 """,
                 name,
-                provider["base_url"],
+                base_url,
                 provider["api_key_env"],
             )
             for model_name, model in provider["models"].items():

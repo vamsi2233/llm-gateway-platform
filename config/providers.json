@@ -1,0 +1,17 @@
+{
+  "usd_to_inr": 93,
+  "providers": {
+    "modal": {
+      "base_url": "$MODAL_BASE_URL/v1",
+      "api_key_env": "MODAL_API_KEY",
+      "models": {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+          "supports_tools": true,
+          "supports_json": true,
+          "input_usd_per_million": 0.25,
+          "output_usd_per_million": 1.00
+        }
+      }
+    }
+  }
+}

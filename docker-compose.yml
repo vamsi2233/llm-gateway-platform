@@ -34,6 +34,7 @@ services:
       DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
       PROVIDERS_FILE: ${PROVIDERS_FILE:-config/providers.fake.json}
       FAKE_PROVIDER_KEY: ${FAKE_PROVIDER_KEY:-fake}
+      MODAL_BASE_URL: ${MODAL_BASE_URL:-}
       MODAL_API_KEY: ${MODAL_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     depends_on:

@@ -28,14 +28,14 @@ class NoModelAvailable(Exception):
 
 class ModelCatalog:
     def __init__(self, models: list[Model]):
-        self._models = models
+        self.models = models
 
     def pick(self, requested: str, needs_tools: bool) -> Model:
         """Use the requested model if we know it. Any other name, such as 'auto', gets the first one.
 
         Part 2 replaces "the first one" with the team's routing policy.
         """
-        usable = [model for model in self._models if model.supports_tools or not needs_tools]
+        usable = [model for model in self.models if model.supports_tools or not needs_tools]
         for model in usable:
             if model.name == requested:
                 return model
