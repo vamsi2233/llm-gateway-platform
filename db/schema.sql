@@ -187,6 +187,7 @@ CREATE TABLE traces (
     cache_hit         BOOLEAN NOT NULL DEFAULT FALSE,
     input_tokens      INTEGER NOT NULL DEFAULT 0,
     output_tokens     INTEGER NOT NULL DEFAULT 0,
+    tokens_estimated  BOOLEAN NOT NULL DEFAULT FALSE,    -- true when the provider sent no count, e.g. the client left early
     cost_inr          NUMERIC(14, 6) NOT NULL DEFAULT 0,
     saved_inr         NUMERIC(14, 6) NOT NULL DEFAULT 0,
     latency_ms        INTEGER NOT NULL,

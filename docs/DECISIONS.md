@@ -16,17 +16,17 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [4](#4-traces-in-postgres) | Traces in Postgres | Accepted |
 | [5](#5-redis-streams-as-the-trace-queue) | Redis Streams as the trace queue | Proposed |
 | **Gateway code** | | |
-| [6](#6-one-method-runs-the-eight-steps) | One method runs the eight steps | Proposed |
+| [6](#6-one-method-runs-the-eight-steps) | One method runs the eight steps | Accepted |
 | [7](#7-abstract-classes-only-where-there-are-two-real-versions) | Abstract classes only where there are two real versions | Proposed |
-| [8](#8-providers-are-data-in-providersjson) | Providers are data, in `providers.json` | Proposed |
+| [8](#8-providers-are-data-in-providersjson) | Providers are data, in `providers.json` | Accepted |
 | [9](#9-the-error-says-whether-fallback-is-allowed) | The error says whether fallback is allowed | Proposed |
 | [10](#10-some-work-runs-once-per-request-some-once-per-attempt) | Some work runs once per request, some once per attempt | Proposed |
 | **Reliability and money** | | |
 | [11](#11-keep-serving-when-redis-is-down) | Keep serving when Redis is down | Accepted |
 | [12](#12-no-fallback-after-the-first-piece-of-a-stream) | No fallback after the first piece of a stream | Proposed |
 | [13](#13-simulated-failures-use-their-own-circuit-breaker) | Simulated failures use their own circuit breaker | Proposed |
-| [14](#14-allow-a-call-while-any-budget-is-left) | Allow a call while any budget is left | Proposed |
-| [15](#15-check-the-budget-before-the-cache) | Check the budget before the cache | Proposed |
+| [14](#14-allow-a-call-while-any-budget-is-left) | Allow a call while any budget is left | Accepted |
+| [15](#15-check-the-budget-before-the-cache) | Check the budget before the cache | Accepted |
 | **Safety** | | |
 | [16](#16-a-strict-cache-that-each-team-can-adjust) | A strict cache that each team can adjust | Accepted |
 | [17](#17-private-data-is-never-put-back) | Private data is never put back | Accepted |
@@ -35,6 +35,15 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [19](#19-prompt-versions-never-change) | Prompt versions never change | Proposed |
 | [20](#20-eval-accuracy-is-an-exact-match) | Eval accuracy is an exact match | Proposed |
 | [21](#21-code-not-the-model-approves-a-refund) | Code, not the model, approves a refund | Proposed |
+| **Gateway calls and limits** | | |
+| [22](#22-call-providers-with-plain-http) | Call providers with plain HTTP | Accepted |
+| [23](#23-retry-once-on-a-server-error-otherwise-switch) | Retry once on a server error, otherwise switch | Accepted |
+| [24](#24-time-out-on-the-first-text-then-on-gaps) | Time out on the first text, then on gaps | Accepted |
+| [25](#25-circuit-breaker-state-in-redis) | Circuit breaker state in Redis | Accepted |
+| [26](#26-count-requests-with-a-sliding-window) | Count requests with a sliding window | Accepted |
+| [27](#27-stop-the-provider-call-when-the-client-leaves) | Stop the provider call when the client leaves | Accepted |
+| [28](#28-keep-a-copy-of-settings-in-memory) | Keep a copy of settings in memory | Accepted |
+| [29](#29-run-embeddings-inside-the-gateway) | Run embeddings inside the gateway | Accepted |
 
 ---
 
@@ -283,3 +292,98 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 **Why:** a customer can trick a model with clever text, but not a rule in code.
 
 **Other option:** put the rules only in the prompt. It is less code, but one clever message could cost real money.
+
+---
+
+## Gateway calls and limits
+
+### 22. Call providers with plain HTTP
+
+**Choice:** we send requests with `httpx`, an async HTTP library.
+
+**Why:** the gateway's main job is handling slow and failing providers, so we want to see and control every timeout, error and piece of a stream.
+
+**Other options**
+- The LiteLLM library. It includes routing and fallback, but hides the part this project is meant to solve.
+- The OpenAI library. It is easy to use, but retries by itself unless told not to, and it changes answers into its own objects that we must turn back.
+
+**What it costs:** we write and test the stream reading ourselves.
+
+### 23. Retry once on a server error, otherwise switch
+
+**Choice**
+
+| Problem | What we do |
+| --- | --- |
+| `5xx` | Wait briefly, try the same model once more, then switch |
+| Timeout, connection error or `429` | Switch to the next model at once |
+
+**Why:** a server error is often gone a moment later. After a timeout the client has already waited, and after a `429` the provider has asked us to stop.
+
+**Other option:** always switch at once. It is a little faster, but one small error moves traffic away from the best model.
+
+**What it costs:** a short extra wait when the second try also fails.
+
+### 24. Time out on the first text, then on gaps
+
+**Choice:** one limit for how long a provider may take to start a streamed answer, and another for the gap between pieces. A non-streamed call has one limit for the whole answer.
+
+**Why:** a long answer that keeps arriving is healthy. A provider that sends nothing is not, and we want to switch quickly.
+
+**Other option:** one limit for everything. It either cuts off long answers or waits too long for a dead provider.
+
+**What it costs:** more settings to tune.
+
+### 25. Circuit breaker state in Redis
+
+**Choice:** failure counts and open breakers are kept in Redis. Each gateway uses its own memory if Redis is down.
+
+**Why:** when one gateway copy finds that a provider is down, all copies stop calling it.
+
+**Other option:** memory only. It is faster and simpler, but each copy has to discover the outage by itself.
+
+**What it costs:** a small Redis read before calling a provider.
+
+### 26. Count requests with a sliding window
+
+**Choice:** a request is allowed if the key made fewer than its limit in the last 60 seconds.
+
+**Why:** with a limit of 5, the sixth request in any 60 seconds is always refused.
+
+**Other options**
+- Fixed window. It is simpler, but allows 5 requests at 10:00:59 and 5 more at 10:01:00.
+- Token bucket. It is smooth and uses little memory, but because it refills all the time, a key can make more than its limit in one minute.
+
+**What it costs:** Redis stores one entry per request for 60 seconds.
+
+### 27. Stop the provider call when the client leaves
+
+**Choice:** if a client disconnects during a stream, we stop the provider call and charge for the text already generated.
+
+**Why:** finishing the answer costs money and nobody will read it.
+
+**Other option:** let it finish. The token count is exact, but we pay for the whole answer.
+
+**What it costs:** providers normally send the token count at the end, so for these calls we have to estimate it. The trace marks the count as an estimate.
+
+### 28. Keep a copy of settings in memory
+
+**Choice:** the gateway keeps each team's settings in memory. It reloads them when a change message arrives through Redis, or after 30 seconds.
+
+**Why:** no database read is needed for most calls, and the gateway keeps working for a while if Postgres is down.
+
+**Other option:** read Postgres on every call. Changes are instant, but every call is slower and depends on Postgres.
+
+**What it costs:** if a change message is lost, a gateway can use old settings for up to 30 seconds.
+
+### 29. Run embeddings inside the gateway
+
+**Choice:** a small model inside the gateway turns questions into embeddings. It runs in a separate thread.
+
+**Why:** there is no network trip and no cost per call. The separate thread stops it from blocking other requests.
+
+**Other option:** an embedding API. It uses no gateway CPU, but adds a network trip to every cacheable call and can fail.
+
+**What it costs:** gateway CPU and memory. We expect this to be the first limit at 10x traffic.
+
+**Look again when:** embedding work slows down the gateway in the load test.
