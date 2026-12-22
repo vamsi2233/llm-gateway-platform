@@ -88,6 +88,7 @@ def clean_start():
 
     fake_provider.broken.clear()
     fake_provider.received.clear()
+    fake_provider.replies.clear()
     with Redis.from_url(REDIS_URL) as redis:
         redis.flushdb()
 

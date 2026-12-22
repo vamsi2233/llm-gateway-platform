@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from gateway.errors import GatewayError
+from gateway.guardrails.json_answer import JsonFormat
 from gateway.providers.base import Usage
 from gateway.providers.catalog import Model
 from gateway.routing.fallback import ModelCall
+from gateway.routing.yes_no import SideCalls
 from gateway.settings.team_settings import Route, Team
 
 CLIENT_LEFT = 499  # not an official status, but a common way to log that nobody waited for the answer
@@ -34,6 +36,11 @@ class RequestContext:
     started: float = field(default_factory=time.perf_counter)
 
     # Filled in on the way.
+    is_clean: bool = False  # private data is replaced, so the text may be saved
+    has_private_data: bool = False
+    json_format: JsonFormat | None = None  # what the answer must look like, if the client asked for JSON
+    json_repaired: bool = False
+    side_calls: SideCalls = field(default_factory=SideCalls)
     route: Route | None = None
     calls: list[ModelCall] = field(default_factory=list)
     charges: list[Charge] = field(default_factory=list)
@@ -43,6 +50,9 @@ class RequestContext:
     is_holding: bool = False  # an estimated cost is reserved, and still has to be replaced by the real one
     is_done: bool = False
     error: GatewayError | None = None
+
+    def __post_init__(self):
+        self.side_calls.failing_provider = self.failing_provider
 
     @property
     def requested_model(self) -> str:
@@ -95,4 +105,5 @@ class RequestContext:
 
     def overhead_ms(self) -> float:
         """The gateway's own time: everything except waiting for providers and for the client."""
-        return self.ms_so_far() - sum(call.waited_ms for call in self.calls) - self.client_wait_ms
+        waited_ms = sum(call.waited_ms for call in self.calls) + self.side_calls.waited_ms + self.client_wait_ms
+        return self.ms_so_far() - waited_ms

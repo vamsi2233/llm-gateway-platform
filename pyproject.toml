@@ -6,7 +6,11 @@ dependencies = [
     "asyncpg",
     "fastapi",
     "httpx",
+    "jsonschema>=4.26.0",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
     "redis>=8.2.1",
+    "tokenizers<1",
     "uvicorn[standard]",
 ]
 

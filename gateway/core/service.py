@@ -1,6 +1,6 @@
 """Runs the eight steps of a request in order.
 
-Step 1 starts in api/auth.py, which finds the team. Steps 2, 3 and 5 follow in parts 4 and 5.
+Step 1 starts in api/auth.py, which finds the team. Steps 2 and 5 follow in part 5.
 """
 
 import asyncio
@@ -10,9 +10,11 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager
 
 from gateway.core.context import Charge, RequestContext
-from gateway.core.streaming import AnswerBuilder, is_finished
+from gateway.core.streaming import AnswerBuilder, is_finished, to_chunks
 from gateway.core.trace import build_trace
 from gateway.errors import GatewayError, from_provider_error
+from gateway.guardrails.base import Guardrail
+from gateway.guardrails.json_answer import JsonFormat, repair_request
 from gateway.limits.base import Amount
 from gateway.limits.limiter import Limiter
 from gateway.providers.base import ProviderAnswer, ProviderError, Usage
@@ -25,8 +27,16 @@ log = logging.getLogger("gateway")
 
 
 class GatewayService:
-    def __init__(self, limiter: Limiter, router: Router, caller: FallbackCaller, recorder: TraceRecorder):
+    def __init__(
+        self,
+        limiter: Limiter,
+        guardrails: list[Guardrail],
+        router: Router,
+        caller: FallbackCaller,
+        recorder: TraceRecorder,
+    ):
         self._limiter = limiter
+        self._guardrails = guardrails
         self._router = router
         self._caller = caller
         self._recorder = recorder
@@ -36,9 +46,7 @@ class GatewayService:
         """Return the whole answer at once."""
         async with self._recorded(ctx):
             await self._before_call(ctx)
-            answer = await self._caller.complete(self._new_call(ctx))  # step 7
-            self._add_charge(ctx, answer.usage, characters=len(str(answer.body["choices"])))
-            ctx.answer = answer.body
+            ctx.answer = await self._whole_answer(ctx)  # steps 6 and 7
             await self._settle(ctx)
             ctx.is_done = True
             return ctx.answer
@@ -48,7 +56,7 @@ class GatewayService:
         async with self._recorded(ctx):
             await self._before_call(ctx)
             last_chunks = []
-            async with aclosing(self._chunks_from_model(ctx)) as chunks:
+            async with aclosing(self._chunks(ctx)) as chunks:  # steps 6 and 7
                 async for chunk in chunks:
                     # Keep the end of the answer back until its cost is counted. A client that sends its
                     # next request straight away must already see the new budget.
@@ -72,22 +80,68 @@ class GatewayService:
     async def _before_call(self, ctx: RequestContext) -> None:
         """The steps before the call. Whole and streamed answers need the same ones."""
         await self._limiter.check_rate(ctx.team)  # step 1
+
+        for guardrail in self._guardrails:  # step 3
+            changed = await guardrail.apply(ctx.team, ctx.body, ctx.side_calls)
+            if not ctx.is_clean:  # the first guardrail is always the one that replaces private data
+                ctx.is_clean, ctx.has_private_data = True, changed != ctx.body
+            ctx.body = changed
+        ctx.json_format = JsonFormat.from_request(ctx.body)
+
         model, usage = self._router.estimate(ctx.team, ctx.body)
         estimate = Amount(usage.input_tokens + usage.output_tokens, model.cost_micro_inr(usage))
         await self._limiter.hold_budget(ctx.team, ctx.request_id, estimate)  # step 4
         ctx.is_holding = True
 
-    def _new_call(self, ctx: RequestContext) -> ModelCall:
-        ctx.route, models = self._router.order(ctx.team, ctx.body)  # step 6
-        call = ModelCall(models, ctx.body, ctx.failing_provider)
+    async def _whole_answer(self, ctx: RequestContext) -> dict:
+        """Get an answer. If it breaks the JSON format, show the model its mistake and ask once more."""
+        body = {key: value for key, value in ctx.body.items() if key not in ("stream", "stream_options")}
+        answer = await self._call_model(ctx, body)
+        problem = ctx.json_format.find_problem(answer) if ctx.json_format else None
+        if problem is None:
+            return answer
+
+        ctx.json_repaired = True
+        answer = await self._call_model(ctx, repair_request(body, answer, problem))
+        problem = ctx.json_format.find_problem(answer)
+        if problem:
+            message = f"the model's answer does not match the JSON schema, also after one repair: {problem}"
+            raise GatewayError(422, "invalid_json_answer", message, "server_error")
+        total = ctx.usage  # both calls together
+        answer["usage"] = {
+            "prompt_tokens": total.input_tokens,
+            "completion_tokens": total.output_tokens,
+            "total_tokens": total.input_tokens + total.output_tokens,
+        }
+        return answer
+
+    async def _call_model(self, ctx: RequestContext, body: dict) -> dict:
+        answer = await self._caller.complete(self._new_call(ctx, body))
+        self._add_charge(ctx, answer.usage, characters=len(str(answer.body["choices"])))
+        return answer.body
+
+    def _new_call(self, ctx: RequestContext, body: dict) -> ModelCall:
+        ctx.route, models = self._router.order(ctx.team, body)  # step 6
+        call = ModelCall(models, body, ctx.failing_provider)
         ctx.calls.append(call)
         return call
 
+    async def _chunks(self, ctx: RequestContext) -> AsyncIterator[dict]:
+        """JSON must be checked before the client sees any of it, so it is sent only when it is complete."""
+        if ctx.json_format:
+            ctx.answer = await self._whole_answer(ctx)
+            for chunk in to_chunks(ctx.answer, with_usage=ctx.wants_usage):
+                yield chunk
+            return
+        async with aclosing(self._chunks_from_model(ctx)) as chunks:
+            async for chunk in chunks:
+                yield chunk
+
     async def _chunks_from_model(self, ctx: RequestContext) -> AsyncIterator[dict]:
-        """Step 7 for a stream. Whatever happens, we remember what the model wrote and what it cost."""
+        """Pass the pieces on. Whatever happens, remember what the model wrote and what it cost."""
         usage, whole = None, AnswerBuilder()
         try:
-            async with aclosing(self._caller.stream(self._new_call(ctx))) as pieces:
+            async with aclosing(self._caller.stream(self._new_call(ctx, ctx.body))) as pieces:
                 async for piece in pieces:
                     whole.add(piece.body)
                     usage = piece.usage or usage
@@ -138,6 +192,9 @@ class GatewayService:
 
     async def _finish(self, ctx: RequestContext) -> None:
         await self._settle(ctx)
+        checks = ctx.side_calls
+        if checks.tokens:
+            await self._limiter.add_platform_cost(ctx.request_id, Amount(checks.tokens, checks.micro_inr))
         trace = build_trace(ctx)
         self._recorder.add(trace)  # step 8, second half; the hot path ends here
         log.info(

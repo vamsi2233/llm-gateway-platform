@@ -8,6 +8,7 @@ The last message decides what happens:
   "hang"       never answers
   "slow"       streams for a long time
   "echo ..."   any other text is sent back
+A test can also put exact answers in 'replies'. They are used first, one for each request.
 If the request has tools, it asks for the first tool once, then answers with the tool's result.
 """
 
@@ -20,6 +21,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 app = FastAPI()
 received: list[dict] = []  # every request, so tests can check what the gateway sent
 broken: dict[str, str] = {}  # provider name -> one of the texts above, to make only that provider fail
+replies: list[str] = []
 open_streams = 0  # so tests can check that the gateway hangs up
 
 
@@ -28,7 +30,7 @@ async def chat_completions(provider: str, request: Request):
     body = await request.json()
     received.append({**body, "provider": provider})
     last = body["messages"][-1]
-    text = broken.get(provider) or last.get("content") or ""
+    text = broken.get(provider) or (replies.pop(0) if replies else last.get("content")) or ""
 
     if text.startswith("fail "):
         status = int(text.split()[1])

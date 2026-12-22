@@ -164,7 +164,8 @@ def test_platform_budget_covers_all_teams():
             limiter = Limiter(RedisLimitStore(redis), pool, platform_daily_inr=1000)
             first, second = Team(1, "a", 1, 60, ()), Team(2, "b", 2, 60, (), monthly_tokens=5)
             await limiter.hold_budget(first, "1", Amount(1, 1))
-            await limiter.settle(first, "1", Amount(1, to_micro(600)), platform_cost=Amount(1, to_micro(400)))
+            await limiter.settle(first, "1", Amount(1, to_micro(600)))
+            await limiter.add_platform_cost("1", Amount(1, to_micro(400)))
             for request_id in "234":
                 with pytest.raises(Exception, match="platform's daily budget"):
                     await limiter.hold_budget(second, request_id, Amount(5, 1))

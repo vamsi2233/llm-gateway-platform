@@ -46,9 +46,11 @@ class FallbackCaller:
         self._stats = stats
         self._retry_wait_seconds = retry_wait_seconds
 
-    async def complete(self, call: ModelCall) -> ProviderAnswer:
-        """Return a whole answer."""
+    async def complete(self, call: ModelCall, measure: bool = True) -> ProviderAnswer:
+        """Return a whole answer. Tiny calls should not be measured, because they say little about normal ones."""
         answer, attempt = await self._first_that_works(call, _get_answer)
+        if not measure:
+            return answer
         self._stats.add_wait(attempt.model.id, streamed=False, wait_ms=attempt.latency_ms)
         if answer.usage:
             self._stats.add_output_tokens(attempt.model.id, answer.usage.output_tokens)

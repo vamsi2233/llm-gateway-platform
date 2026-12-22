@@ -42,7 +42,8 @@ CITY_SCHEMA = {
 
 
 def request(model: Model, text: str, **extra) -> dict:
-    return {"model": model.name, "messages": [{"role": "user", "content": text}], "max_tokens": 1000, **extra}
+    messages = [{"role": "user", "content": text}]
+    return {**model.extra_body, "model": model.name, "messages": messages, "max_tokens": 1000, **extra}
 
 
 async def normal_answer(model: Model) -> str:

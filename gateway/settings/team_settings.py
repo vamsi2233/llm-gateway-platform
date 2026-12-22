@@ -31,6 +31,7 @@ class Team:
     routes: tuple[Route, ...]
     monthly_tokens: int | None = None  # None means no limit
     monthly_inr: Decimal | None = None
+    blocked_topics: tuple[str, ...] = ()
 
     def find_route(self, name: str) -> Route:
         """The route with this name. For any other name, the team's default route."""
@@ -50,10 +51,11 @@ class TeamSettings:
         team = await self._pool.fetchrow(
             """
             SELECT teams.id, teams.name, api_keys.id AS api_key_id, api_keys.rpm,
-                   budgets.monthly_tokens, budgets.monthly_inr
+                   budgets.monthly_tokens, budgets.monthly_inr, guardrail_policies.blocked_topics
             FROM api_keys
             JOIN teams ON teams.id = api_keys.team_id
             LEFT JOIN budgets ON budgets.team_id = teams.id
+            LEFT JOIN guardrail_policies ON guardrail_policies.team_id = teams.id
             WHERE api_keys.key_hash = $1 AND api_keys.revoked_at IS NULL
             """,
             key_hash,
@@ -68,4 +70,7 @@ class TeamSettings:
             """,
             team["id"],
         )
-        return Team(**team, routes=tuple(Route(**{**row, "model_ids": frozenset(row["model_ids"])}) for row in routes))
+        return Team(
+            **{**team, "blocked_topics": tuple(team["blocked_topics"] or ())},
+            routes=tuple(Route(**{**row, "model_ids": frozenset(row["model_ids"])}) for row in routes),
+        )

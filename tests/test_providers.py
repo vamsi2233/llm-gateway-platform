@@ -14,6 +14,7 @@ from shared.config import Config
 CONFIG = Config(
     database_url="",
     redis_url="",
+    embedding_model_folder="",
     platform_daily_inr=None,
     first_text_seconds=1,
     next_text_seconds=1,

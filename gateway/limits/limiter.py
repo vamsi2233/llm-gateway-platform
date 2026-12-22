@@ -55,12 +55,15 @@ class Limiter:
             message = "the platform's daily budget is used up; it resets at midnight, India time"
             raise GatewayError(429, "platform_budget_exceeded", message, "insufficient_quota", _seconds_until(next_day))
 
-    async def settle(self, team: Team, request_id: str, cost: Amount, platform_cost: Amount = NOTHING) -> None:
-        """Replace the estimate with the real cost. The platform itself pays for its own small checks."""
+    async def settle(self, team: Team, request_id: str, cost: Amount) -> None:
+        """Replace the estimate with the real cost."""
         await self._settle(_team_scope(team), request_id, cost, _this_month()[0], team.id)
+        await self.add_platform_cost(request_id, cost)
+
+    async def add_platform_cost(self, request_id: str, cost: Amount) -> None:
+        """Count something that the platform pays for."""
         if self._platform_budget is not None:
-            total = Amount(cost.tokens + platform_cost.tokens, cost.micro_inr + platform_cost.micro_inr)
-            await self._settle(_platform_scope(), request_id, total, _today()[0], None)
+            await self._settle(_platform_scope(), request_id, cost, _today()[0], None)
 
     async def _hold(self, scope, request_id, estimate, budget, since, team_id) -> HoldResult:
         async def hold(store: LimitStore) -> HoldResult:

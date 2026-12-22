@@ -8,6 +8,7 @@ from dataclasses import dataclass
 class Config:
     database_url: str
     redis_url: str
+    embedding_model_folder: str
     platform_daily_inr: float | None  # spending limit for all teams together; None means no limit
     first_text_seconds: float  # how long a provider may take to start answering
     next_text_seconds: float  # longest pause allowed in the middle of a stream
@@ -19,6 +20,7 @@ def load_config() -> Config:
     return Config(
         database_url=os.environ["DATABASE_URL"],
         redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
+        embedding_model_folder=os.environ.get("EMBEDDING_MODEL_FOLDER", "models/all-MiniLM-L6-v2"),
         platform_daily_inr=float(daily_inr) if daily_inr else None,
         first_text_seconds=float(os.environ.get("FIRST_TEXT_SECONDS", "15")),
         next_text_seconds=float(os.environ.get("NEXT_TEXT_SECONDS", "30")),

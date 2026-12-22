@@ -1,4 +1,6 @@
-"""Turns the pieces of a stream into one whole answer."""
+"""Turns the pieces of a stream into one whole answer, and a whole answer into pieces."""
+
+from collections.abc import Iterator
 
 
 class AnswerBuilder:
@@ -53,3 +55,21 @@ class AnswerBuilder:
 
 def is_finished(chunk: dict) -> bool:
     return any(choice.get("finish_reason") for choice in chunk.get("choices") or [])
+
+
+def to_chunks(answer: dict, with_usage: bool) -> Iterator[dict]:
+    """Send a whole answer as a stream, for a client that asked for one."""
+    base = {key: answer.get(key) for key in ("id", "created", "model")} | {"object": "chat.completion.chunk"}
+    for choice in answer["choices"]:
+        index, message = choice.get("index", 0), choice["message"]
+        words = (message.get("content") or "").split(" ")
+        for start in range(0, len(words), 5):  # five words at a time
+            text = " ".join(words[start : start + 5])
+            delta = {"role": "assistant", "content": text} if start == 0 else {"content": " " + text}
+            yield {**base, "choices": [{"index": index, "delta": delta, "finish_reason": None}]}
+        if message.get("tool_calls"):
+            calls = [{**call, "index": number} for number, call in enumerate(message["tool_calls"])]
+            yield {**base, "choices": [{"index": index, "delta": {"tool_calls": calls}, "finish_reason": None}]}
+        yield {**base, "choices": [{"index": index, "delta": {}, "finish_reason": choice.get("finish_reason")}]}
+    if with_usage:
+        yield {**base, "choices": [], "usage": answer.get("usage")}
