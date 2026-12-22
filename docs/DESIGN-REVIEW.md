@@ -76,7 +76,7 @@ This is the worst case, where all 50 requests arrive in the same instant. Real t
 | 3 | `POST /api/eval/team` is public, and could be used to spend our provider credit until 31 January | Decision [34](DECISIONS.md#34-cap-what-the-public-link-can-spend) |
 | 4 | A deployment would cut off open streams | Decision [36](DECISIONS.md#36-finish-open-streams-before-stopping) |
 | 5 | If usage is saved after the stream ends, the next request can slip past the budget | Decision [35](DECISIONS.md#35-save-usage-before-finishing-the-answer) |
-| 6 | OpenRouter can itself use Modal as a supplier, so one outage could hit both | Tell OpenRouter not to use Modal for our calls |
+| 6 | OpenRouter can itself use Modal as a supplier, so one outage could hit both | No longer applies: we use Google directly as the second provider |
 | 7 | OpenRouter can report an error inside a stream that started with `200`, and sends keep-alive lines that are not text | Fall back until real text or a tool call arrives, not when the `200` arrives |
 | 8 | A model priced at ₹0 never uses up a ₹ budget | Every model has a real price in `providers.json`. A budget of 0 refuses every call |
 | 9 | A model's answer can contain a phone number | Clean the answer before it is traced |

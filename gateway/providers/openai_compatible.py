@@ -1,4 +1,4 @@
-"""Calls any provider that follows the OpenAI format, such as OpenRouter or Modal."""
+"""Calls any provider that follows the OpenAI format, such as Modal or Google."""
 
 import asyncio
 import json

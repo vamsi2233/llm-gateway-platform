@@ -1,4 +1,4 @@
-"""Ask every model we have a key for five short questions: python -m scripts.check_models
+"""Ask every model we have a key for six short questions: python -m scripts.check_models
 
 It calls the providers directly, so it shows what they really support. Each run costs a few tokens.
 """
@@ -50,7 +50,7 @@ async def normal_answer(model: Model) -> str:
     text = answer.body["choices"][0]["message"]["content"]
     assert text, "the answer was empty"
     assert answer.usage, "no token counts"
-    return f"{text!r}, {answer.usage.input_tokens} tokens in, {answer.usage.output_tokens} out"
+    return f"{text!r}, usage: {json.dumps(answer.body['usage'])}"
 
 
 async def streamed_answer(model: Model) -> str:
@@ -81,12 +81,40 @@ async def streamed_tool_call(model: Model) -> str:
     return f"{name}({json.loads(arguments)})"
 
 
+async def tool_result_from_another_model(model: Model) -> str:
+    """After a fallback, a model has to continue a conversation in which another model asked for the tool."""
+    call = {
+        "id": "call_1",
+        "type": "function",
+        "function": {"name": "get_order", "arguments": '{"order_id": "ORD-1"}'},
+    }
+    body = request(model, "Where is order ORD-1?", tools=[TOOL])
+    body["messages"] += [
+        {"role": "assistant", "content": None, "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call_1", "content": '{"status": "delivered"}'},
+    ]
+    answer = await model.provider.complete(body)
+    text = answer.body["choices"][0]["message"]["content"]
+    assert text, "the answer was empty"
+    return repr(text[:80])
+
+
 async def json_answer(model: Model) -> str:
     body = request(model, "What is the capital of France?", response_format=CITY_SCHEMA)
     answer = await model.provider.complete(body)
     data = json.loads(answer.body["choices"][0]["message"]["content"])
     assert list(data) == ["city"], f"wrong shape: {data}"
     return str(data)
+
+
+CHECKS = (
+    normal_answer,
+    streamed_answer,
+    tool_call,
+    streamed_tool_call,
+    tool_result_from_another_model,
+    json_answer,
+)
 
 
 async def main() -> None:
@@ -98,14 +126,14 @@ async def main() -> None:
             print("No models. Check that the key is in .env and that PROVIDERS_FILE is right.")
         for model in catalog.models:
             print(f"\n{model.provider.name}: {model.name}")
-            for check in (normal_answer, streamed_answer, tool_call, streamed_tool_call, json_answer):
+            for check in CHECKS:
                 try:
                     result = "OK     " + await check(model)
                 except ProviderError as error:
                     result = f"FAILED {error.reason}: {error.message}"
                 except (AssertionError, KeyError, IndexError, TypeError, ValueError) as error:
                     result = f"FAILED {type(error).__name__}: {error}"
-                print(f"  {check.__name__.replace('_', ' '):20} {result}")
+                print(f"  {check.__name__.replace('_', ' '):32} {result}")
     await pool.close()
 
 
