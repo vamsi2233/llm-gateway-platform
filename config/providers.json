@@ -1,18 +1,6 @@
 {
   "usd_to_inr": 93,
   "providers": {
-    "modal": {
-      "base_url": "$MODAL_BASE_URL/v1",
-      "api_key_env": "MODAL_API_KEY",
-      "models": {
-        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
-          "supports_tools": true,
-          "supports_json": true,
-          "input_usd_per_million": 0.25,
-          "output_usd_per_million": 1.00
-        }
-      }
-    },
     "google": {
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "api_key_env": "GEMINI_API_KEY",
@@ -22,6 +10,32 @@
           "supports_json": true,
           "input_usd_per_million": 0.25,
           "output_usd_per_million": 1.50
+        }
+      }
+    },
+    "nvidia": {
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "api_key_env": "NVIDIA_API_KEY",
+      "price_note": "Free for us. These are market prices, so that budgets and costs still work.",
+      "models": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "supports_tools": true,
+          "supports_json": true,
+          "input_usd_per_million": 0.02,
+          "output_usd_per_million": 0.10
+        }
+      }
+    },
+    "modal": {
+      "enabled": false,
+      "base_url": "$MODAL_BASE_URL/v1",
+      "api_key_env": "MODAL_API_KEY",
+      "models": {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+          "supports_tools": true,
+          "supports_json": true,
+          "input_usd_per_million": 0.25,
+          "output_usd_per_million": 1.00
         }
       }
     }
