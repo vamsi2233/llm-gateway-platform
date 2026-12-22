@@ -8,8 +8,9 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
-COPY . .
+# The app runs as a normal user, not root, and owns its files so that it can always read them.
 RUN useradd --create-home app
+COPY --chown=app . .
 USER app
 
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
