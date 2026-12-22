@@ -76,6 +76,16 @@ Add `"stream": true` to get the answer piece by piece.
 
 After a change to `db/schema.sql`, run `docker compose down -v` first. This deletes the local data and creates the tables again.
 
+### Use real models
+
+1. Copy `.env.example` to `.env`, set `PROVIDERS_FILE=config/providers.json`, and fill in the provider's address and key.
+2. Run `docker compose up -d --build` again.
+3. Check what each model supports:
+
+```
+docker compose exec gateway python -m scripts.check_models
+```
+
 ### Run the tests
 
 The tests need [uv](https://docs.astral.sh/uv/) and the Postgres from `docker compose`. They use their own database, `tomato_test`.
@@ -88,7 +98,7 @@ uv run pytest
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| M1 | Gateway with streaming, tool calls and team keys | Works with a fake provider; real providers are next |
+| M1 | Gateway with streaming, tool calls and team keys | Works locally with one real provider (Modal); the second is next |
 | M2 | Routing, fallback and circuit breaker | Designed |
 | M3 | Budgets and rate limits | Designed |
 | M4 | Semantic cache | Designed |

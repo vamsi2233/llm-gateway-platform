@@ -106,4 +106,4 @@ As a reference, LiteLLM is also a Python gateway. [Its published tests](https://
 - The similarity test has only 20 pairs, which we wrote ourselves. It shows the problem, but does not set the right threshold.
 - The model check has not been tested yet. We will measure it on a larger set of pairs before turning it on.
 - The timings come from a development machine, not the live server.
-- Modal's guide does not mention streaming or tool calls for its pay-per-token API, so we must test both.
+- Modal's guide does not mention streaming or tool calls for its pay-per-token API. We tested both on 22 December with DeepSeek V4.1 Flash, and they work, as do JSON-schema answers.
