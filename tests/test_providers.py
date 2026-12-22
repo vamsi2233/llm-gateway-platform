@@ -11,7 +11,7 @@ from gateway.providers.google import SKIP_CHECK, GoogleProvider
 from gateway.providers.openai_compatible import OpenAICompatibleProvider
 from shared.config import Config
 
-CONFIG = Config(database_url="", first_text_seconds=1, next_text_seconds=1, full_answer_seconds=1)
+CONFIG = Config(database_url="", redis_url="", first_text_seconds=1, next_text_seconds=1, full_answer_seconds=1)
 ANSWER = {"choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}]}
 
 

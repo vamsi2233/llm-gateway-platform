@@ -1,4 +1,4 @@
-"""Starts a fake provider and the real gateway, on a fresh test database."""
+"""Starts two fake providers and the real gateway, on a fresh test database."""
 
 import asyncio
 import json
@@ -12,8 +12,10 @@ import asyncpg
 import pytest
 import uvicorn
 from openai import OpenAI
+from redis import Redis
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://tomato:tomato@localhost:5432/tomato_test")
+REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")  # tests empty this Redis database
 ROOT = Path(__file__).parent.parent
 
 
@@ -55,12 +57,14 @@ def gateway(tmp_path_factory):
 
     provider_url = start_server(fake_provider.app)
     providers = json.loads((ROOT / "config/providers.fake.json").read_text())
-    providers["providers"]["fake"]["base_url"] = f"{provider_url}/v1"
+    for name, provider in providers["providers"].items():
+        provider["base_url"] = f"{provider_url}/{name}/v1"
     providers_file = tmp_path_factory.mktemp("config") / "providers.json"
     providers_file.write_text(json.dumps(providers))
 
     os.environ.update(
         DATABASE_URL=DATABASE_URL,
+        REDIS_URL=REDIS_URL,
         FAKE_PROVIDER_KEY="fake",
         FIRST_TEXT_SECONDS="1",
         NEXT_TEXT_SECONDS="1",
@@ -71,6 +75,17 @@ def gateway(tmp_path_factory):
     from gateway.main import app
 
     return start_server(app), key
+
+
+@pytest.fixture(autouse=True)
+def clean_start():
+    """No broken providers and no open breakers left over from the test before."""
+    from tests import fake_provider
+
+    fake_provider.broken.clear()
+    fake_provider.received.clear()
+    with Redis.from_url(REDIS_URL) as redis:
+        redis.flushdb()
 
 
 @pytest.fixture

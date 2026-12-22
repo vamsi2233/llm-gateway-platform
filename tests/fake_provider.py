@@ -1,4 +1,6 @@
-"""A small server that behaves like a real LLM provider, so tests are free and need no keys.
+"""A small server that behaves like real LLM providers, so tests are free and need no keys.
+
+The address contains the provider's name, so one server can play several providers.
 
 The last message decides what happens:
   "fail 500"   answers with that error status
@@ -16,16 +18,17 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 app = FastAPI()
-received: list[dict] = []  # every request body, so tests can check what the gateway sent
+received: list[dict] = []  # every request, so tests can check what the gateway sent
+broken: dict[str, str] = {}  # provider name -> one of the texts above, to make only that provider fail
 open_streams = 0  # so tests can check that the gateway hangs up
 
 
-@app.post("/v1/chat/completions")
-async def chat_completions(request: Request):
+@app.post("/{provider}/v1/chat/completions")
+async def chat_completions(provider: str, request: Request):
     body = await request.json()
-    received.append(body)
+    received.append({**body, "provider": provider})
     last = body["messages"][-1]
-    text = last.get("content") or ""
+    text = broken.get(provider) or last.get("content") or ""
 
     if text.startswith("fail "):
         status = int(text.split()[1])
