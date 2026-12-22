@@ -1,0 +1,166 @@
+{
+  "same": [
+    [
+      "What is your refund policy?",
+      "Can you tell me the refund policy?"
+    ],
+    [
+      "How do I cancel my order?",
+      "How can I cancel an order?"
+    ],
+    [
+      "How long does delivery take?",
+      "What is the usual delivery time?"
+    ],
+    [
+      "How do I change my delivery address?",
+      "Can I update the address for my delivery?"
+    ],
+    [
+      "What payment methods do you accept?",
+      "Which ways can I pay?"
+    ],
+    [
+      "My food arrived cold, what can I do?",
+      "The food was cold when it came. What are my options?"
+    ],
+    [
+      "How do I contact support?",
+      "How can I reach customer support?"
+    ],
+    [
+      "What is the capital of France?",
+      "Tell me the capital city of France"
+    ],
+    [
+      "Explain what a circuit breaker is",
+      "What is a circuit breaker?"
+    ],
+    [
+      "How do I reset my password?",
+      "I forgot my password, how do I reset it?"
+    ],
+    [
+      "What is the capital of France?",
+      "What's the capital of France?"
+    ],
+    [
+      "How do I cancel my order?",
+      "How do I cancel my order"
+    ],
+    [
+      "How can I get a refund?",
+      "How do I get a refund?"
+    ],
+    [
+      "What are your opening hours?",
+      "When are you open?"
+    ],
+    [
+      "How do I delete my account?",
+      "How can I delete my account?"
+    ],
+    [
+      "Do you deliver on Sundays?",
+      "Is there delivery on Sundays?"
+    ],
+    [
+      "What is machine learning?",
+      "Explain machine learning"
+    ],
+    [
+      "How do I track my order?",
+      "How can I track my order?"
+    ],
+    [
+      "Is there a delivery fee?",
+      "Do you charge a delivery fee?"
+    ],
+    [
+      "How do I apply a coupon?",
+      "How can I apply a coupon code?"
+    ]
+  ],
+  "different": [
+    [
+      "How do I cancel my order?",
+      "How do I not cancel my order?"
+    ],
+    [
+      "Where is order ORD-123?",
+      "Where is order ORD-124?"
+    ],
+    [
+      "What is the refund policy for cancelled orders?",
+      "What is the refund policy for delivered orders?"
+    ],
+    [
+      "How do I turn on notifications?",
+      "How do I turn off notifications?"
+    ],
+    [
+      "What is the capital of France?",
+      "What is the capital of Germany?"
+    ],
+    [
+      "Can I get a refund within 7 days?",
+      "Can I get a refund within 30 days?"
+    ],
+    [
+      "Is the veg biryani spicy?",
+      "Is the chicken biryani spicy?"
+    ],
+    [
+      "How do I add a card?",
+      "How do I remove a card?"
+    ],
+    [
+      "Who is the CEO of Google?",
+      "Who is the CEO of Apple?"
+    ],
+    [
+      "Convert 5 USD to INR",
+      "Convert 5 INR to USD"
+    ],
+    [
+      "Can I pay before delivery?",
+      "Can I pay after delivery?"
+    ],
+    [
+      "What is the minimum order value?",
+      "What is the maximum order value?"
+    ],
+    [
+      "Is the restaurant open today?",
+      "Is the restaurant open tomorrow?"
+    ],
+    [
+      "How do I increase my limit?",
+      "How do I decrease my limit?"
+    ],
+    [
+      "Can I order without an account?",
+      "Can I order with an account?"
+    ],
+    [
+      "What are the side effects of aspirin?",
+      "What are the side effects of ibuprofen?"
+    ],
+    [
+      "How do I log in?",
+      "How do I log out?"
+    ],
+    [
+      "Is delivery free for gold members?",
+      "Is delivery free for silver members?"
+    ],
+    [
+      "How do I cancel my order?",
+      "How do I cancel my subscription?"
+    ],
+    [
+      "Is the payment refundable?",
+      "Is the payment non-refundable?"
+    ]
+  ]
+}
