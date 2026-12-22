@@ -1,5 +1,9 @@
-"""Google Gemini follows the OpenAI format, with one extra rule about tool calls."""
+"""Google Gemini follows the OpenAI format, except for two details about tool calls."""
 
+from collections.abc import AsyncIterator
+from contextlib import aclosing
+
+from gateway.providers.base import ProviderAnswer
 from gateway.providers.openai_compatible import OpenAICompatibleProvider
 
 # Google documents this value for tool calls that another model made.
@@ -14,6 +18,18 @@ class GoogleProvider(OpenAICompatibleProvider):
         This happens after a fallback: one model asked for a tool, and Gemini has to continue.
         """
         return {**body, "messages": [_mark_tool_calls(message) for message in body["messages"]]}
+
+    async def stream(self, body: dict) -> AsyncIterator[ProviderAnswer]:
+        """Number the tool calls. OpenAI clients need the number to put the pieces together."""
+        index = -1
+        async with aclosing(super().stream(body)) as pieces:
+            async for piece in pieces:
+                for choice in piece.body.get("choices") or []:
+                    for call in (choice.get("delta") or {}).get("tool_calls") or []:
+                        if (call.get("function") or {}).get("name"):
+                            index += 1  # a name means that a new tool call starts here
+                        call.setdefault("index", index)
+                yield piece
 
 
 def _mark_tool_calls(message: dict) -> dict:

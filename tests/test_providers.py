@@ -71,3 +71,21 @@ def test_thinking_tokens_are_counted(usage, output_tokens):
         OpenAICompatibleProvider, conversation({"id": "1"}), httpx.Response(200, json={**ANSWER, "usage": usage})
     )
     assert answer.usage.output_tokens == output_tokens
+
+
+def test_google_streamed_tool_calls_get_a_number():
+    def event(*calls, finish=None) -> str:
+        return f"data: {json.dumps({'choices': [{'delta': {'tool_calls': calls}, 'finish_reason': finish}]})}\n\n"
+
+    first = {"id": "1", "function": {"name": "get_order", "arguments": "{}"}}
+    second = {"id": "2", "function": {"name": "check_policy", "arguments": "{}"}}
+    text = event(first) + event(second, finish="tool_calls") + "data: [DONE]\n\n"
+
+    async def run():
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, text=text))
+        async with httpx.AsyncClient(transport=transport) as client:
+            provider = GoogleProvider("google", "http://test/v1", "key", client, CONFIG)
+            return [piece.body async for piece in provider.stream(conversation())]
+
+    calls = [chunk["choices"][0]["delta"]["tool_calls"][0] for chunk in asyncio.run(run())]
+    assert [call["index"] for call in calls] == [0, 1]
