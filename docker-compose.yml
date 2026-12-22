@@ -37,6 +37,7 @@ services:
       MODAL_BASE_URL: ${MODAL_BASE_URL:-}
       MODAL_API_KEY: ${MODAL_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

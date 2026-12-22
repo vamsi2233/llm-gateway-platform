@@ -39,7 +39,7 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) for every design choice, why we made
 | Permanent data | Postgres, with pgvector for the semantic cache |
 | Fast, temporary data | Redis, including Redis Streams for the trace queue |
 | Edge proxy | Caddy |
-| LLM providers | Modal and Google Gemini |
+| LLM providers | Google Gemini and NVIDIA. Modal is ready but switched off |
 
 ## API
 
@@ -98,7 +98,7 @@ uv run pytest
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| M1 | Gateway with streaming, tool calls and team keys | Works locally with one real provider (Modal); the second is next |
+| M1 | Gateway with streaming, tool calls and team keys | Works locally with real models; two providers together come with M2 |
 | M2 | Routing, fallback and circuit breaker | Designed |
 | M3 | Budgets and rate limits | Designed |
 | M4 | Semantic cache | Designed |
