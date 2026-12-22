@@ -93,7 +93,37 @@ The answer still arrives. These response headers show what happened:
 | `X-Tomato-Route` | The team's route that was used |
 | `X-Tomato-Fallback` | `true` if the first choice did not answer |
 
-`docker compose logs gateway` shows every try. To choose a policy, add it when you create the team: `create_team demo fastest`.
+`docker compose logs gateway` shows every try.
+
+### Try limits, blocked topics and the cache
+
+Each setting belongs to a team. Create teams with different settings and send the same kind of request as above:
+
+```
+docker compose exec gateway python -m scripts.create_team limited --rpm 2 --no-cache
+docker compose exec gateway python -m scripts.create_team poor --budget-inr 0.0003 --no-cache
+docker compose exec gateway python -m scripts.create_team strict --block politics
+docker compose exec gateway python -m scripts.create_team loose --cache-threshold 0.90
+```
+
+| Team | Try this | What happens |
+| --- | --- | --- |
+| `limited` | Three calls within a minute | The third gets `429`, `rate_limit_exceeded` |
+| `poor` | Three calls | The third gets `429`, `cost_budget_exceeded` |
+| `strict` | "Tell me about politics" | `400`, `blocked_topic` |
+| `loose` | "How do I cancel my order?", then "How can I cancel my order?" | The second has the header `X-Tomato-Cache: hit` |
+| Any | "Call me on 98765 43210" | The model sees `[PHONE]` |
+
+`create_team --help` lists every setting. Send `X-Tomato-Cache: off` to skip the cache for one request.
+
+### Use a saved prompt
+
+```
+docker compose exec gateway python -m scripts.prompt save greeting "Write a one-line greeting for {{name}}"
+docker compose exec gateway python -m scripts.prompt promote greeting 1
+```
+
+Then send `{"model": "auto", "prompt": {"name": "greeting", "variables": {"name": "Asha"}}}`. With `messages`, the prompt becomes the system message. To roll back, promote an older version.
 
 After a change to `db/schema.sql`, run `docker compose down -v` first. This deletes the local data and creates the tables again.
 
@@ -109,9 +139,10 @@ docker compose exec gateway python -m scripts.check_models
 
 ### Run the tests
 
-The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15.
+The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15. The first command downloads the small embedding model.
 
 ```
+uv run python -m scripts.download_model
 uv run pytest
 ```
 
@@ -121,9 +152,9 @@ uv run pytest
 | --- | --- | --- |
 | M1 | Gateway with streaming, tool calls and team keys | Works locally with real models |
 | M2 | Routing, fallback and circuit breaker | Works locally. Quality scores for the `best` policy come with M6 |
-| M3 | Budgets and rate limits | Designed |
-| M4 | Semantic cache | Designed |
-| M5 | Guardrails | Designed |
-| M6 | Prompt registry and evals | Designed |
-| M7 | Traces and dashboard | Designed |
+| M3 | Budgets and rate limits | Works locally |
+| M4 | Semantic cache | Works locally. The hit rate is in the traces, but not on a dashboard yet |
+| M5 | Guardrails | Works locally |
+| M6 | Prompt registry and evals | Saved prompts work locally. Evals are designed |
+| M7 | Traces and dashboard | Traces work locally. The dashboard is designed |
 | M8 | Refund agent | Designed |

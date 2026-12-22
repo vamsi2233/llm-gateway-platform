@@ -14,7 +14,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [2](#2-one-repo-with-a-small-shared-folder) | One repo with a small shared folder | Accepted |
 | [3](#3-python-for-every-service) | Python for every service | Accepted |
 | [4](#4-traces-in-postgres) | Traces in Postgres | Accepted |
-| [5](#5-redis-streams-as-the-trace-queue) | Redis Streams as the trace queue | Proposed |
+| [5](#5-redis-streams-as-the-trace-queue) | Redis Streams as the trace queue | Accepted |
 | **Gateway code** | | |
 | [6](#6-one-method-runs-the-eight-steps) | One method runs the eight steps | Accepted |
 | [7](#7-abstract-classes-only-where-there-are-two-real-versions) | Abstract classes only where there are two real versions | Accepted |
@@ -32,7 +32,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [17](#17-private-data-is-never-put-back) | Private data is never put back | Accepted |
 | [18](#18-blocked-topics-by-words-and-meaning) | Blocked topics by words and meaning | Accepted |
 | **Prompts, evals and the agent** | | |
-| [19](#19-prompt-versions-never-change) | Prompt versions never change | Proposed |
+| [19](#19-prompt-versions-never-change) | Prompt versions never change | Accepted |
 | [20](#20-eval-accuracy-is-an-exact-match) | Eval accuracy is an exact match | Proposed |
 | [21](#21-code-not-the-model-approves-a-refund) | Code, not the model, approves a refund | Proposed |
 | **Gateway calls and limits** | | |
@@ -53,9 +53,16 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [35](#35-save-usage-before-finishing-the-answer) | Save usage before finishing the answer | Accepted |
 | [36](#36-finish-open-streams-before-stopping) | Finish open streams before stopping | Accepted |
 | [37](#37-delete-trace-text-after-7-days) | Delete trace text after 7 days | Accepted |
-| [38](#38-cheapest-means-lowest-expected-cost) | Cheapest means lowest expected cost | Proposed |
-| [39](#39-routing-numbers-stay-in-gateway-memory) | Routing numbers stay in gateway memory | Proposed |
-| [40](#40-try-a-skipped-provider-before-giving-up) | Try a skipped provider before giving up | Proposed |
+| [38](#38-cheapest-means-lowest-expected-cost) | Cheapest means lowest expected cost | Accepted |
+| [39](#39-routing-numbers-stay-in-gateway-memory) | Routing numbers stay in gateway memory | Accepted |
+| [40](#40-try-a-skipped-provider-before-giving-up) | Try a skipped provider before giving up | Accepted |
+| **Limits, guardrails and cache** | | |
+| [41](#41-the-platform-pays-for-its-own-small-checks) | The platform pays for its own small checks | Proposed |
+| [42](#42-lost-counters-are-added-up-again-from-traces) | Lost counters are added up again from traces | Proposed |
+| [43](#43-saved-prompts-use-a-prompt-field-in-the-request) | Saved prompts use a `prompt` field in the request | Proposed |
+| [44](#44-a-cached-answer-reports-zero-tokens) | A cached answer reports zero tokens | Proposed |
+| [45](#45-word-rules-after-the-similarity-check) | Word rules after the similarity check | Proposed |
+| [46](#46-streamed-json-is-sent-when-it-is-complete) | Streamed JSON is sent when it is complete | Proposed |
 
 ---
 
@@ -523,3 +530,67 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** return the error at once. The client gets its answer sooner, but it is always an error.
 
 **What it costs:** one more call to a provider that is probably still down.
+
+---
+
+## Limits, guardrails and cache
+
+### 41. The platform pays for its own small checks
+
+**Choice:** the yes/no questions for blocked topics and the cache are not taken from a team's budget. Traces show them apart, as `check_inr`.
+
+**Why:** a team's token count then stays equal to what the provider reported for its own calls.
+
+**Other option:** charge the team. It is fairer to teams that block no topics, but the numbers become hard to explain.
+
+**What it costs:** blocking many topics costs the platform a little for each unclear message.
+
+### 42. Lost counters are added up again from traces
+
+**Choice:** if Redis has no counter for a team, we add up this month's traces and continue from there.
+
+**Why:** Redis keeps its data in memory. After a restart, every team would otherwise get a new budget.
+
+**Other option:** save the counters in Postgres after every call. It is exact, but adds a database write to each request.
+
+**What it costs:** one slower request for each team after a restart. Traces that are still waiting to be saved are missed.
+
+### 43. Saved prompts use a `prompt` field in the request
+
+**Choice:** a request names a prompt and its variables. With `messages` it becomes the system message, and without them it is the question.
+
+**Why:** one endpoint does everything, and OpenAI clients can send extra fields.
+
+**Other option:** a separate endpoint. The gateway would then need two ways to do the same eight steps.
+
+**What it costs:** the field is our own, not part of the OpenAI format.
+
+### 44. A cached answer reports zero tokens
+
+**Choice:** the `usage` of a cached answer is zero, and the original cost is saved in the trace as `saved_inr`.
+
+**Why:** no model was called, so nothing is billed. The numbers in the answer, the budget and the trace agree.
+
+**Other option:** repeat the token counts of the first answer. Clients that count tokens would then count them twice.
+
+**What it costs:** a cached answer never uses up a ₹ budget. A test that repeats one question to reach the limit must turn the cache off.
+
+### 45. Word rules after the similarity check
+
+**Choice:** a similar question also needs the same numbers, names, negations and opposites.
+
+**Why:** similarity alone matched 5 of 20 wrong pairs at 0.95. With these rules it matched none.
+
+**Other option:** a higher threshold. It also removes most of the right matches.
+
+**What it costs:** a list of words to maintain, in English only. It cannot catch every difference.
+
+### 46. Streamed JSON is sent when it is complete
+
+**Choice:** if a client asks for JSON and a stream, we wait for the whole answer, check it, and then send it in pieces.
+
+**Why:** a client must never receive JSON that breaks its schema, and text that is sent cannot be taken back.
+
+**Other option:** stream at once and report an error at the end. It is faster, but there is no way to repair the answer.
+
+**What it costs:** the first text arrives later.

@@ -11,8 +11,10 @@ import pytest
 
 from control_api.teams import CacheSettings
 from gateway.cache.details import same_details
-from gateway.cache.semantic_cache import can_be_saved, read_question
+from gateway.cache.semantic_cache import SemanticCache, can_be_saved, read_question
 from gateway.embeddings.embedder import Embedder, similarity
+from gateway.routing.yes_no import SideCalls
+from gateway.settings.team_settings import Team
 from tests import fake_provider
 from tests.conftest import DATABASE_URL
 from tests.test_chat import ask
@@ -100,6 +102,21 @@ def test_same_words_with_another_meaning_do_not_match(cached):
 def test_teams_never_share_answers(cached):
     cached()("Tell me a secret")
     assert cached()("Tell me a secret")[0] == "miss"
+
+
+def test_a_lookup_only_reads_the_entries_of_its_own_team(gateway):
+    async def test():
+        async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
+            ids = [row["id"] for row in await pool.fetch("SELECT id FROM teams ORDER BY id LIMIT 1")]
+            cache = SemanticCache(pool, Embedder(Path("models/all-MiniLM-L6-v2")), yes_no=None)
+            owner, other = Team(ids[0], "a", 1, 60, ()), Team(ids[0] + 1, "b", 2, 60, ())
+            question = read_question({"messages": ask("Is this shared?")}, "same context")
+            await cache.save(owner, question, {"choices": []}, "1.5")
+            assert (await cache.find(owner, question, SideCalls())).saved_micro_inr == 1_500_000
+            assert await cache.find(other, question, SideCalls()) is None
+        assert await cache.find(owner, question, SideCalls()) is None  # the database is gone: not found, no error
+
+    asyncio.run(test())
 
 
 def test_other_instructions_settings_or_model_need_another_answer(cached):

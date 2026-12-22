@@ -58,7 +58,7 @@ The gateway is one application. Its eight steps are modules inside it, so moving
 | Step | What it does | Can stop the call with |
 | --- | --- | --- |
 | 1. Key, limits | Finds the team and checks requests per minute | `401`, `429` |
-| 2. Fill prompt | Loads the `production` version of a saved prompt and fills in its variables | |
+| 2. Fill prompt | Loads the `production` version of a saved prompt and fills in its variables | `404`, `400` |
 | 3. Guardrails | Replaces private data and checks blocked topics | `400` |
 | 4. Budget | Checks the team's tokens and ₹, then holds an estimated cost | `429` |
 | 5. Cache | Returns a saved answer if the question is really the same | A cache hit |
@@ -104,7 +104,9 @@ The order follows three rules:
 - **Cost** = input tokens × input price + output tokens × output price, converted to ₹.
 - **Check and hold are one atomic step** in Redis, so two gateway copies cannot both approve the same last rupee.
 - **A call is allowed while any budget is left.** A team can go slightly over, but only by the calls already running.
-- **Token counts come from the provider,** including for streams.
+- **Token counts come from the provider,** including for streams. If a client leaves early, they are estimated and marked as an estimate.
+- **If Redis loses its counters,** usage is added up again from the traces in Postgres.
+- **The whole platform** can have a daily ₹ limit too, because the live site is public.
 
 ## 6. Semantic cache (M4)
 
@@ -115,8 +117,9 @@ How the cache avoids serving a wrong answer:
 | Protection | Example it stops |
 | --- | --- |
 | Similarity of 0.95 or more by default | "Refund policy" answered with the delivery policy |
-| Numbers and IDs must be identical | Order 123 answered with the status of order 124 |
-| Words such as "not" must match | "Can I cancel" answered as "Can I not cancel" |
+| Numbers, IDs and names must be identical | Order 123 answered with the status of order 124 |
+| Words such as "not", and opposites such as "add" and "remove", must match | "Can I cancel" answered as "Can I not cancel" |
+| The same words in another order do not match | "5 USD to INR" answered as "5 INR to USD" |
 | Same system prompt, settings and prompt version | An old prompt's answer after a new one is promoted |
 | Same team only | One team seeing another team's answer |
 | No caching when private data was replaced | Two customers whose hidden numbers look identical |
@@ -124,15 +127,25 @@ How the cache avoids serving a wrong answer:
 
 Calls with tools, long chats and chaos tests also skip the cache. Each team can set its own threshold and expiry time.
 
-**Known weak spot:** questions that differ by one ordinary word, such as "cancelled" and "delivered", can still look very similar. A test set of question pairs is used to check the threshold.
+Exactly the same question is found without comparing meanings. Questions of more than 60 words are matched only this way.
+
+**What we measured:** 40 pairs of questions, 20 with the same meaning and 20 with a different one. We chose our word rules with these pairs, so new questions can do worse. On 20 new pairs, the rules made no wrong match either.
+
+| Threshold | Right matches, of 20 | Wrong matches with similarity alone, of 20 | Wrong matches with our word rules |
+| --- | --- | --- | --- |
+| 0.95 (default) | 7 | 5 | 0 |
+| 0.90 | 11 | 8 | 0 |
+| 0.85 | 13 | 10 | 1 |
+
+**Known weak spot:** questions that differ by one ordinary word can still look very similar. A team can turn on a last check, in which a small model must agree.
 
 ## 7. Guardrails (M5)
 
 ![Guardrails](docs/images/m5-guardrails.png)
 
 - **Private data** is replaced with a label, such as `[PHONE]`, in messages, tool arguments, tool results and prompt variables. The real value is never put back into the answer.
-- **Blocked topics** are found by their words and by comparing meaning. No extra LLM call is needed.
-- **JSON answers** are checked against the schema before anything is sent. If the check fails, the model is shown its mistake and asked once more.
+- **Blocked topics** are found by their words first. If the words are not there, we compare meanings. A message far from every topic is allowed, and a small model decides about the rest.
+- **JSON answers** are checked against the schema before anything is sent. If the check fails, the model is shown its mistake and asked once more. A streamed JSON answer is therefore sent only when it is complete.
 
 ## 8. Prompt registry and evals (M6)
 
