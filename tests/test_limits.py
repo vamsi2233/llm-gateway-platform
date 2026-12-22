@@ -162,7 +162,8 @@ def test_platform_budget_covers_all_teams():
         redis = connect_redis(REDIS_URL)
         async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
             limiter = Limiter(RedisLimitStore(redis), pool, platform_daily_inr=1000)
-            first, second = Team(1, "a", 1, 60, ()), Team(2, "b", 2, 60, (), monthly_tokens=5)
+            # IDs that no other test uses, so that these teams have no earlier traces.
+            first, second = Team(10**6, "a", 1, 60, ()), Team(10**6 + 1, "b", 2, 60, (), monthly_tokens=5)
             await limiter.hold_budget(first, "1", Amount(1, 1))
             await limiter.settle(first, "1", Amount(1, to_micro(600)))
             await limiter.add_platform_cost("1", Amount(1, to_micro(400)))

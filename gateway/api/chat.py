@@ -24,6 +24,7 @@ async def chat_completions(request: Request, team: Annotated[Team, Depends(requi
         team,
         await read_body(request),
         failing_provider=read_chaos_header(request),
+        may_use_cache=request.headers.get("X-Tomato-Cache", "").lower() != "off",
         conversation_id=request.headers.get("X-Conversation-Id"),
     )
 
@@ -45,6 +46,8 @@ async def read_body(request: Request) -> dict:
     except ValueError:
         raise GatewayError(400, "invalid_json", "the body is not valid JSON") from None
     messages = body.get("messages") if isinstance(body, dict) else None
+    if isinstance(body, dict) and "prompt" in body and not messages:
+        messages = [{}]  # a saved prompt can be used without messages
     if not isinstance(messages, list) or not messages or not all(isinstance(item, dict) for item in messages):
         raise GatewayError(400, "invalid_messages", "'messages' must be a list with at least one message")
     if not isinstance(body.get("model", ""), str):
@@ -78,8 +81,11 @@ def sse_event(data: dict) -> str:
 
 
 def info_headers(ctx: RequestContext) -> dict[str, str]:
+    headers = {"X-Request-Id": ctx.request_id, "X-Tomato-Cache": ctx.cache}
+    if ctx.cache_hit:
+        return headers  # no model was called
     return {
-        "X-Request-Id": ctx.request_id,
+        **headers,
         "X-Tomato-Provider": ctx.model.provider.name,
         "X-Tomato-Model": ctx.model.name,
         "X-Tomato-Route": ctx.route.name,

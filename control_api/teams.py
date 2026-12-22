@@ -1,10 +1,19 @@
 """Creates teams. The control API and its test hook will use this too."""
 
+from dataclasses import dataclass
 from decimal import Decimal
 
 import asyncpg
 
 from shared.keys import hash_key, new_key
+
+
+@dataclass
+class CacheSettings:
+    enabled: bool = True
+    threshold: Decimal = Decimal("0.95")  # how similar two questions must be, from 0 to 1
+    ttl_seconds: int = 86400
+    check: bool = False  # a small model must also agree to a similar match
 
 
 async def create_team(
@@ -15,11 +24,23 @@ async def create_team(
     monthly_inr: Decimal | None = None,
     monthly_tokens: int | None = None,
     blocked_topics: list[str] | None = None,
+    cache: CacheSettings | None = None,
 ) -> str:
     """Create a team with one key and a default route. Returns the key, which is shown only once."""
     key = new_key()
+    cache = cache or CacheSettings()
     async with pool.acquire() as connection, connection.transaction():
-        team_id = await connection.fetchval("INSERT INTO teams (name) VALUES ($1) RETURNING id", name)
+        team_id = await connection.fetchval(
+            """
+            INSERT INTO teams (name, cache_enabled, cache_threshold, cache_ttl_seconds, cache_check)
+            VALUES ($1, $2, $3, $4, $5) RETURNING id
+            """,
+            name,
+            cache.enabled,
+            cache.threshold,
+            cache.ttl_seconds,
+            cache.check,
+        )
         await connection.execute(
             "INSERT INTO api_keys (team_id, key_hash, key_prefix, rpm) VALUES ($1, $2, $3, $4)",
             team_id,

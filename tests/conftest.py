@@ -38,7 +38,7 @@ def start_server(app) -> str:
 
 
 async def prepare_database(providers_file: str) -> str:
-    from control_api.teams import create_team
+    from control_api.teams import CacheSettings, create_team
     from scripts.sync_providers import sync_providers
 
     server, name = DATABASE_URL.rsplit("/", 1)
@@ -51,7 +51,7 @@ async def prepare_database(providers_file: str) -> str:
     async with asyncpg.create_pool(DATABASE_URL) as pool:
         await pool.execute((ROOT / "db/schema.sql").read_text())
         await sync_providers(pool, providers_file)
-        return await create_team(pool, "test-team")
+        return await create_team(pool, "test-team", cache=CacheSettings(enabled=False))
 
 
 @pytest.fixture(scope="session")
@@ -95,14 +95,18 @@ def clean_start():
 
 @pytest.fixture
 def new_client(gateway):
-    """Create a team with its own settings, and return an OpenAI client that uses its key."""
+    """Create a team with its own settings, and return an OpenAI client that uses its key.
+
+    The cache is off unless a test turns it on, so that a repeated question really reaches the fake provider.
+    """
 
     def create(**settings) -> OpenAI:
         async def create_team_in_database() -> str:
-            from control_api.teams import create_team
+            from control_api.teams import CacheSettings, create_team
 
+            all_settings = {"cache": CacheSettings(enabled=False), **settings}
             async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
-                return await create_team(pool, f"team-{uuid.uuid4()}", **settings)
+                return await create_team(pool, f"team-{uuid.uuid4()}", **all_settings)
 
         return OpenAI(base_url=f"{gateway[0]}/v1", api_key=asyncio.run(create_team_in_database()), max_retries=0)
 

@@ -41,6 +41,7 @@ CREATE TABLE teams (
     cache_enabled     BOOLEAN NOT NULL DEFAULT TRUE,
     cache_threshold   NUMERIC(4, 3) NOT NULL DEFAULT 0.95 CHECK (cache_threshold BETWEEN 0 AND 1),
     cache_ttl_seconds INTEGER NOT NULL DEFAULT 86400 CHECK (cache_ttl_seconds > 0),
+    cache_check       BOOLEAN NOT NULL DEFAULT FALSE,   -- a small model must also agree to a similar match
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -164,9 +165,9 @@ CREATE TABLE eval_results (
 CREATE TABLE cache_entries (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     team_id      BIGINT NOT NULL REFERENCES teams (id),
-    context_hash TEXT NOT NULL,             -- hash of route, system prompt, settings and prompt version
+    context_hash TEXT NOT NULL,             -- hash of route, system prompt and settings
     question     TEXT NOT NULL,             -- private data is already replaced
-    embedding    VECTOR(384) NOT NULL,      -- 384 numbers, the size a small embedding model returns
+    embedding    VECTOR(384),               -- 384 numbers for the meaning; empty for a long question
     answer       JSONB NOT NULL,
     cost_inr     NUMERIC(14, 6) NOT NULL DEFAULT 0,  -- what the original call cost, so savings can be shown
     expires_at   TIMESTAMPTZ NOT NULL,

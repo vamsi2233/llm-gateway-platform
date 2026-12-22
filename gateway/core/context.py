@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from gateway.cache.semantic_cache import CacheHit, Question
 from gateway.errors import GatewayError
 from gateway.guardrails.json_answer import JsonFormat
 from gateway.providers.base import Usage
@@ -30,17 +31,21 @@ class RequestContext:
     team: Team
     body: dict  # the request in the OpenAI format
     failing_provider: str | None = None  # from the chaos header
+    may_use_cache: bool = True
     conversation_id: str | None = None  # connects the traces of one conversation
     request_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     received_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     started: float = field(default_factory=time.perf_counter)
 
     # Filled in on the way.
+    prompt_version_id: int | None = None
     is_clean: bool = False  # private data is replaced, so the text may be saved
     has_private_data: bool = False
     json_format: JsonFormat | None = None  # what the answer must look like, if the client asked for JSON
     json_repaired: bool = False
     side_calls: SideCalls = field(default_factory=SideCalls)
+    question: Question | None = None  # empty if the cache must not be used
+    cache_hit: CacheHit | None = None
     route: Route | None = None
     calls: list[ModelCall] = field(default_factory=list)
     charges: list[Charge] = field(default_factory=list)
@@ -66,6 +71,10 @@ class RequestContext:
     def wants_usage(self) -> bool:
         """In a stream, clients get token counts only if they ask for them."""
         return bool((self.body.get("stream_options") or {}).get("include_usage"))
+
+    @property
+    def cache(self) -> str:
+        return "hit" if self.cache_hit else "miss" if self.question else "skipped"
 
     @property
     def attempts(self) -> list:

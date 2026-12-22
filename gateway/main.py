@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from gateway.api.chat import router as chat_router
 from gateway.api.errors import add_error_handlers
+from gateway.cache.semantic_cache import SemanticCache
 from gateway.core.service import GatewayService
 from gateway.embeddings.embedder import load_embedder
 from gateway.guardrails.blocked_topics import BlockedTopicGuardrail
@@ -26,6 +27,7 @@ from gateway.routing.router import Router
 from gateway.routing.stats import ModelStats
 from gateway.routing.yes_no import YesNoModel
 from gateway.settings.memory_copy import follow_changes
+from gateway.settings.prompts import PromptRegistry
 from gateway.settings.team_settings import TeamSettings
 from gateway.tracing.recorder import TraceRecorder
 from shared.config import load_config
@@ -57,10 +59,12 @@ async def lifespan(app: FastAPI):
     guardrails = [PrivateDataGuardrail(), BlockedTopicGuardrail(embedder, yes_no)]  # the order matters
 
     app.state.teams = teams
-    app.state.service = GatewayService(limiter, guardrails, router, caller, recorder)
+    prompts = PromptRegistry(pool)
+    cache = SemanticCache(pool, embedder, yes_no)
+    app.state.service = GatewayService(limiter, prompts, guardrails, cache, router, caller, recorder)
     background = [
         asyncio.create_task(recorder.run()),
-        asyncio.create_task(follow_changes(config.redis_url, [teams.copy])),
+        asyncio.create_task(follow_changes(config.redis_url, [teams.copy, prompts.copy])),
     ]
     yield
     # The server has already finished its open requests.

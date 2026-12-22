@@ -38,6 +38,12 @@ class Router:
         _, models = self.order(team, body)
         return models[0], self._cheapest.expected_usage(models[0], body)
 
+    def target(self, team: Team, body: dict) -> str:
+        """The route, and the model if the client named a real one. Used to keep their cached answers apart."""
+        requested = body.get("model")
+        is_model = any(model.name == requested for model in self._catalog.models)
+        return f"{team.find_route(requested or 'auto').id}:{requested if is_model else ''}"
+
 
 def _can_handle(model: Model, body: dict) -> bool:
     if body.get("tools") and not model.supports_tools:

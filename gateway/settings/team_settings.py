@@ -32,6 +32,10 @@ class Team:
     monthly_tokens: int | None = None  # None means no limit
     monthly_inr: Decimal | None = None
     blocked_topics: tuple[str, ...] = ()
+    cache_enabled: bool = True
+    cache_threshold: Decimal = Decimal("0.95")
+    cache_ttl_seconds: int = 86400
+    cache_check: bool = False  # a small model must also agree to a similar match
 
     def find_route(self, name: str) -> Route:
         """The route with this name. For any other name, the team's default route."""
@@ -51,7 +55,8 @@ class TeamSettings:
         team = await self._pool.fetchrow(
             """
             SELECT teams.id, teams.name, api_keys.id AS api_key_id, api_keys.rpm,
-                   budgets.monthly_tokens, budgets.monthly_inr, guardrail_policies.blocked_topics
+                   budgets.monthly_tokens, budgets.monthly_inr, guardrail_policies.blocked_topics,
+                   teams.cache_enabled, teams.cache_threshold, teams.cache_ttl_seconds, teams.cache_check
             FROM api_keys
             JOIN teams ON teams.id = api_keys.team_id
             LEFT JOIN budgets ON budgets.team_id = teams.id
