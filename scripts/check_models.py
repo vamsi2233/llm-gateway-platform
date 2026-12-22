@@ -76,6 +76,7 @@ async def streamed_tool_call(model: Model) -> str:
     async for piece in model.provider.stream(request(model, "Where is order ORD-1?", tools=[TOOL])):
         for choice in piece.body.get("choices") or []:
             for call in (choice.get("delta") or {}).get("tool_calls") or []:
+                assert "index" in call, "a tool call has no index, and OpenAI clients need it"
                 name += call["function"].get("name") or ""
                 arguments += call["function"].get("arguments") or ""
     return f"{name}({json.loads(arguments)})"
@@ -88,6 +89,8 @@ async def tool_result_from_another_model(model: Model) -> str:
         "type": "function",
         "function": {"name": "get_order", "arguments": '{"order_id": "ORD-1"}'},
     }
+    if model.provider.name != "google":
+        call["extra_content"] = {"google": {"thought_signature": "abc"}}  # as if Gemini had asked for it
     body = request(model, "Where is order ORD-1?", tools=[TOOL])
     body["messages"] += [
         {"role": "assistant", "content": None, "tool_calls": [call]},

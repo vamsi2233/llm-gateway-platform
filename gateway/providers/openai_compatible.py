@@ -21,7 +21,7 @@ class OpenAICompatibleProvider(Provider):
     async def complete(self, body: dict) -> ProviderAnswer:
         try:
             async with asyncio.timeout(self._config.full_answer_seconds):
-                response = await self._client.post(self._url, json=body, headers=self._headers)
+                response = await self._client.post(self._url, json=self._adapt(body), headers=self._headers)
         except TimeoutError:
             raise ProviderError("timeout", f"{self.name} took too long to answer") from None
         except httpx.TransportError as error:
@@ -36,7 +36,7 @@ class OpenAICompatibleProvider(Provider):
 
     async def stream(self, body: dict) -> AsyncIterator[ProviderAnswer]:
         # Always ask for token counts, because budgets depend on them.
-        body = {**body, "stream": True, "stream_options": {"include_usage": True}}
+        body = {**self._adapt(body), "stream": True, "stream_options": {"include_usage": True}}
         request = self._client.build_request("POST", self._url, json=body, headers=self._headers)
 
         clock = asyncio.get_running_loop()
@@ -84,6 +84,10 @@ class OpenAICompatibleProvider(Provider):
             if response is not None:
                 await response.aclose()
 
+    def _adapt(self, body: dict) -> dict:
+        """Change the request if this provider needs something special. Most do not."""
+        return body
+
     def _parse(self, text: str) -> dict:
         try:
             data = json.loads(text)
@@ -125,11 +129,18 @@ def _read_usage(body: dict) -> Usage | None:
     usage = body.get("usage")
     if not usage:
         return None
-    return Usage(usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))
+    input_tokens = usage.get("prompt_tokens") or 0
+    output_tokens = usage.get("completion_tokens") or 0
+    # Some providers leave thinking tokens out of completion_tokens, but the total includes them.
+    total = usage.get("total_tokens") or 0
+    return Usage(input_tokens, max(output_tokens, total - input_tokens))
 
 
 def _error_message(response: httpx.Response) -> str:
     try:
-        return str(response.json()["error"]["message"])
-    except (ValueError, KeyError, TypeError):
+        data = response.json()
+        if isinstance(data, list):  # Google puts the error inside a list
+            data = data[0]
+        return str(data["error"]["message"])
+    except (ValueError, LookupError, TypeError):
         return "the provider said the request is not valid"

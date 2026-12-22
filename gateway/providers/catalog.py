@@ -8,10 +8,14 @@ import asyncpg
 import httpx
 
 from gateway.providers.base import Provider
+from gateway.providers.google import GoogleProvider
 from gateway.providers.openai_compatible import OpenAICompatibleProvider
 from shared.config import Config
 
 log = logging.getLogger("gateway")
+
+# Providers that need special handling. Every other one is plain OpenAI-compatible.
+SPECIAL_PROVIDERS = {"google": GoogleProvider}
 
 
 @dataclass(frozen=True)
@@ -51,7 +55,8 @@ async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Co
         if not api_key:
             log.warning("provider %s is off: %s is not set", row["name"], row["api_key_env"])
             continue
-        providers[row["name"]] = OpenAICompatibleProvider(row["name"], row["base_url"], api_key, client, config)
+        provider_class = SPECIAL_PROVIDERS.get(row["name"], OpenAICompatibleProvider)
+        providers[row["name"]] = provider_class(row["name"], row["base_url"], api_key, client, config)
 
     rows = await pool.fetch("SELECT id, name, provider_name, supports_tools FROM models WHERE enabled ORDER BY id")
     return ModelCatalog(
