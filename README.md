@@ -55,11 +55,40 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 - Send `"model": "auto"` to use the team's routing policy.
 - Send `X-Tomato-Chaos: fail-provider=<name>` to make one provider fail for that request.
 
+## Run it on your computer
+
+You need Docker. No API keys are needed, because a fake LLM provider is included.
+
+```
+docker compose up -d --build
+docker compose exec gateway python -m scripts.create_team demo
+```
+
+The second command prints an API key. Use it here:
+
+```
+curl http://localhost:8000/v1/chat/completions \
+  -H "Authorization: Bearer <key>" \
+  -d '{"model": "auto", "messages": [{"role": "user", "content": "hello"}]}'
+```
+
+Add `"stream": true` to get the answer piece by piece.
+
+After a change to `db/schema.sql`, run `docker compose down -v` first. This deletes the local data and creates the tables again.
+
+### Run the tests
+
+The tests need [uv](https://docs.astral.sh/uv/) and the Postgres from `docker compose`. They use their own database, `tomato_test`.
+
+```
+uv run pytest
+```
+
 ## Feature status
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| M1 | Gateway with streaming, tool calls and team keys | Designed |
+| M1 | Gateway with streaming, tool calls and team keys | Works with a fake provider; real providers are next |
 | M2 | Routing, fallback and circuit breaker | Designed |
 | M3 | Budgets and rate limits | Designed |
 | M4 | Semantic cache | Designed |

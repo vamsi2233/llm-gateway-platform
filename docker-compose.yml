@@ -1,4 +1,4 @@
-# Starts the databases for local development: docker compose up -d
+# Starts everything for local development: docker compose up -d --build
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -25,6 +25,32 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
+
+  # Runs once: copies the providers file into Postgres, then stops.
+  setup:
+    build: .
+    command: python -m scripts.sync_providers
+    environment: &environment
+      DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
+      PROVIDERS_FILE: ${PROVIDERS_FILE:-config/providers.fake.json}
+      FAKE_PROVIDER_KEY: ${FAKE_PROVIDER_KEY:-fake}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    build: .
+    environment: *environment
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # Pretends to be an LLM provider, so the project runs without any keys.
+  fake-provider:
+    build: .
+    command: uvicorn tests.fake_provider:app --host 0.0.0.0 --port 9001
 
 volumes:
   postgres-data:
