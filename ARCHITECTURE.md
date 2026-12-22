@@ -197,6 +197,8 @@ erDiagram
 
 ## 12. Trade-offs
 
+This is a summary. [docs/DECISIONS.md](docs/DECISIONS.md) explains every choice in full.
+
 | Decision | Choice | Alternative | What we give up |
 | --- | --- | --- | --- |
 | Gateway layout | One service with eight modules | A service for each step | Steps cannot be scaled separately, but no time is lost between them |
