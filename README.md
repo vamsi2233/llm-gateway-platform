@@ -74,6 +74,27 @@ curl http://localhost:8000/v1/chat/completions \
 
 Add `"stream": true` to get the answer piece by piece.
 
+### See the fallback work
+
+Two fake providers are running: `fake` and `fake-backup`. Make the first one fail for one request:
+
+```
+curl -i http://localhost:8000/v1/chat/completions \
+  -H "Authorization: Bearer <key>" \
+  -H "X-Tomato-Chaos: fail-provider=fake" \
+  -d '{"model": "auto", "messages": [{"role": "user", "content": "hello"}]}'
+```
+
+The answer still arrives. These response headers show what happened:
+
+| Header | Meaning |
+| --- | --- |
+| `X-Tomato-Provider`, `X-Tomato-Model` | Who answered |
+| `X-Tomato-Route` | The team's route that was used |
+| `X-Tomato-Fallback` | `true` if the first choice did not answer |
+
+`docker compose logs gateway` shows every try. To choose a policy, add it when you create the team: `create_team demo fastest`.
+
 After a change to `db/schema.sql`, run `docker compose down -v` first. This deletes the local data and creates the tables again.
 
 ### Use real models
@@ -88,7 +109,7 @@ docker compose exec gateway python -m scripts.check_models
 
 ### Run the tests
 
-The tests need [uv](https://docs.astral.sh/uv/) and the Postgres from `docker compose`. They use their own database, `tomato_test`.
+The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15.
 
 ```
 uv run pytest
@@ -98,8 +119,8 @@ uv run pytest
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| M1 | Gateway with streaming, tool calls and team keys | Works locally with real models; two providers together come with M2 |
-| M2 | Routing, fallback and circuit breaker | Designed |
+| M1 | Gateway with streaming, tool calls and team keys | Works locally with real models |
+| M2 | Routing, fallback and circuit breaker | Works locally. Quality scores for the `best` policy come with M6 |
 | M3 | Budgets and rate limits | Designed |
 | M4 | Semantic cache | Designed |
 | M5 | Guardrails | Designed |

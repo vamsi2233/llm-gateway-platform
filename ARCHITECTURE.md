@@ -80,14 +80,18 @@ The order follows three rules:
 
 | Policy | First model on the list |
 | --- | --- |
-| Cheapest | Lowest expected cost for this request |
-| Fastest | Lowest median time to the first piece of text |
+| Cheapest | Lowest expected cost for this request: prices × tokens, using how much each model usually writes |
+| Fastest | Lowest median wait over the last 10 minutes. For a stream, this is the wait for the first text |
 | Best quality | Highest eval score |
 
-- Each team has named routes, each with its own policy. Unknown model names, such as `auto`, use the team's default route.
+- Each team has named routes, each with its own policy. The `model` in a request can be:
+  - a route name, which uses that route's policy
+  - a real model name, which goes first, with the other models as its backup
+  - anything else, such as `auto`, which uses the team's default route
 - The second model always comes from a different provider, so one outage cannot take out both.
+- **Retry:** a `5xx` gets one more try after about 0.2 seconds. A timeout, connection error or `429` moves to the next model at once.
 - **Circuit breaker:** 5 failures in 30 seconds open it. After 20 seconds, one trial call goes through. Success closes it, and failure opens it again.
-- **If every breaker is open,** the gateway still tries the best provider before returning an error.
+- **If nothing works,** the gateway tries one provider that it skipped because its breaker is open, before returning an error.
 - **Streaming:** fallback is possible only before the first piece of text is sent. After that, the client has already seen part of an answer, so the gateway sends an error event.
 - **Chaos header:** simulated failures use a separate breaker, so a test cannot affect normal traffic.
 

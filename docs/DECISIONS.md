@@ -23,8 +23,8 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [10](#10-some-work-runs-once-per-request-some-once-per-attempt) | Some work runs once per request, some once per attempt | Accepted |
 | **Reliability and money** | | |
 | [11](#11-keep-serving-when-redis-is-down) | Keep serving when Redis is down | Accepted |
-| [12](#12-no-fallback-after-the-first-piece-of-a-stream) | No fallback after the first piece of a stream | Proposed |
-| [13](#13-simulated-failures-use-their-own-circuit-breaker) | Simulated failures use their own circuit breaker | Proposed |
+| [12](#12-no-fallback-after-the-first-piece-of-a-stream) | No fallback after the first piece of a stream | Accepted |
+| [13](#13-simulated-failures-use-their-own-circuit-breaker) | Simulated failures use their own circuit breaker | Accepted |
 | [14](#14-allow-a-call-while-any-budget-is-left) | Allow a call while any budget is left | Accepted |
 | [15](#15-check-the-budget-before-the-cache) | Check the budget before the cache | Accepted |
 | **Safety** | | |
@@ -53,6 +53,9 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [35](#35-save-usage-before-finishing-the-answer) | Save usage before finishing the answer | Accepted |
 | [36](#36-finish-open-streams-before-stopping) | Finish open streams before stopping | Accepted |
 | [37](#37-delete-trace-text-after-7-days) | Delete trace text after 7 days | Accepted |
+| [38](#38-cheapest-means-lowest-expected-cost) | Cheapest means lowest expected cost | Proposed |
+| [39](#39-routing-numbers-stay-in-gateway-memory) | Routing numbers stay in gateway memory | Proposed |
+| [40](#40-try-a-skipped-provider-before-giving-up) | Try a skipped provider before giving up | Proposed |
 
 ---
 
@@ -486,3 +489,37 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** keep everything. At our assumed traffic, the text alone would be about 0.8 GB a day.
 
 **What it costs:** an old conversation can no longer be read.
+
+---
+
+## Routing details
+
+### 38. Cheapest means lowest expected cost
+
+**Choice:** the cheapest policy compares input tokens × input price + usual output tokens × output price. The usual output is the average of a model's last 50 answers, and never more than the request's own token limit.
+
+**Why:** some models think before they answer, and we pay for those tokens. In our first test, NVIDIA used 451 output tokens for a three-word answer and Gemini used 5.
+
+**Other option:** compare the price list only. It is simpler, but can choose the model that costs more.
+
+**What it costs:** the order can change while the gateway learns. A model with fewer than 5 answers is assumed to write as much as the others.
+
+### 39. Routing numbers stay in gateway memory
+
+**Choice:** each gateway copy remembers how fast its models were and how much they wrote.
+
+**Why:** they are only hints for choosing a model. Memory needs no extra call for each request.
+
+**Other option:** keep them in Redis, so that all copies agree and a restart loses nothing.
+
+**What it costs:** after a restart, a gateway has to learn again. Two copies can choose different models for a while.
+
+### 40. Try a skipped provider before giving up
+
+**Choice:** if every model we tried has failed, we try one that was skipped because its breaker is open.
+
+**Why:** the alternative is a certain error, and the provider may have recovered.
+
+**Other option:** return the error at once. The client gets its answer sooner, but it is always an error.
+
+**What it costs:** one more call to a provider that is probably still down.
