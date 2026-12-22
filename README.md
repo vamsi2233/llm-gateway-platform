@@ -1,3 +1,67 @@
 # Tomato AI Platform
 
-An OpenAI-compatible LLM gateway with routing, budgets, caching, guardrails, evals and tracing.
+An internal AI platform for Tomato's 40 product teams. Every LLM call goes through one OpenAI-compatible gateway, which handles routing, fallback, budgets, caching, guardrails and tracing.
+
+> **Status:** the design is complete and the build is in progress. See [feature status](#feature-status).
+
+## The problem
+
+Today, 40 teams call 5 LLM providers directly.
+
+| Problem | How the platform solves it |
+| --- | --- |
+| The bill is unpredictable | Token and ₹ budgets for each team |
+| One provider outage took support down for 3 hours | Automatic fallback to another provider |
+| Nobody knows which prompt version is live | A prompt registry with a `production` label |
+| Customer phone numbers leak into logs | Private data is replaced before it reaches a provider or a log |
+
+## Architecture
+
+![Architecture diagram](docs/images/architecture.png)
+
+| Service | Its one job |
+| --- | --- |
+| **Gateway** | Answer one LLM call safely, cheaply and reliably |
+| **Control API and UI** | Let people change settings and see results |
+| **Trace writer** | Save traces in the background |
+| **Eval runner** | Compare prompt versions and models |
+| **Refund agent** | A real app that proves the platform works |
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) for the request flow, data model, trade-offs and failure handling.
+
+## Tech stack
+
+| Part | Choice |
+| --- | --- |
+| Services | Python with FastAPI |
+| Permanent data | Postgres, with pgvector for the semantic cache |
+| Fast, temporary data | Redis, including Redis Streams for the trace queue |
+| Edge proxy | Caddy |
+| LLM providers | OpenRouter and Modal |
+
+## API
+
+The gateway follows the OpenAI format, so an existing OpenAI client only needs a new base URL, key and model name.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v1/chat/completions` | Chat completions, with streaming and tool calls |
+| `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
+| `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
+
+- Send the key as `Authorization: Bearer <key>`.
+- Send `"model": "auto"` to use the team's routing policy.
+- Send `X-Tomato-Chaos: fail-provider=<name>` to make one provider fail for that request.
+
+## Feature status
+
+| ID | Feature | Status |
+| --- | --- | --- |
+| M1 | Gateway with streaming, tool calls and team keys | Designed |
+| M2 | Routing, fallback and circuit breaker | Designed |
+| M3 | Budgets and rate limits | Designed |
+| M4 | Semantic cache | Designed |
+| M5 | Guardrails | Designed |
+| M6 | Prompt registry and evals | Designed |
+| M7 | Traces and dashboard | Designed |
+| M8 | Refund agent | Designed |
