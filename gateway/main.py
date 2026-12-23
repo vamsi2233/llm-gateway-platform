@@ -19,7 +19,7 @@ from gateway.guardrails.blocked_topics import BlockedTopicGuardrail
 from gateway.guardrails.private_data import PrivateDataGuardrail
 from gateway.limits.limiter import Limiter
 from gateway.limits.redis_store import RedisLimitStore
-from gateway.providers.catalog import load_catalog
+from gateway.providers.catalog import follow_quality_scores, load_catalog
 from gateway.routing.breaker import CircuitBreaker
 from gateway.routing.breaker_store import RedisBreakerStore
 from gateway.routing.fallback import FallbackCaller
@@ -65,6 +65,7 @@ async def lifespan(app: FastAPI):
     background = [
         asyncio.create_task(recorder.run()),
         asyncio.create_task(follow_changes(config.redis_url, [teams.copy, prompts.copy])),
+        asyncio.create_task(follow_quality_scores(pool, catalog)),
     ]
     yield
     # The server has already finished its open requests.

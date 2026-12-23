@@ -34,7 +34,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | **Prompts, evals and the agent** | | |
 | [19](#19-prompt-versions-never-change) | Prompt versions never change | Accepted |
 | [20](#20-eval-accuracy-is-an-exact-match) | Eval accuracy is an exact match | Accepted |
-| [21](#21-code-not-the-model-approves-a-refund) | Code, not the model, approves a refund | Proposed |
+| [21](#21-code-not-the-model-approves-a-refund) | Code, not the model, approves a refund | Accepted |
 | **Gateway calls and limits** | | |
 | [22](#22-call-providers-with-plain-http) | Call providers with plain HTTP | Accepted |
 | [23](#23-retry-once-on-a-server-error-otherwise-switch) | Retry once on a server error, otherwise switch | Accepted |
@@ -66,6 +66,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | **Control API** | | |
 | [47](#47-limits-for-teams-made-by-the-test-hook) | Limits for teams made by the test hook | Proposed |
 | [48](#48-every-visitor-of-the-refund-agent-is-a-new-customer) | Every visitor of the refund agent is a new customer | Proposed |
+| [49](#49-failed-calls-do-not-lower-the-accuracy) | Failed calls do not lower the accuracy | Proposed |
 
 ---
 
@@ -623,3 +624,13 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** one customer with a test login. It is closer to a real app, but testers would disturb each other.
 
 **What it costs:** some rows for each visit, and anyone can use the page. The agent's own team limits (300 requests a minute, ₹100 a month) cap what that can cost.
+
+### 49. Failed calls do not lower the accuracy
+
+**Choice:** the eval runner tries a failed call up to three times. If it still fails, or if a backup model answered instead, the call is shown as "failed" and left out of the accuracy. A model's accuracy becomes its score for the `best` routing policy only if none of its calls failed.
+
+**Why:** a provider that is down for a minute says nothing about a prompt or a model.
+
+**Other option:** count a failed call as a wrong answer. It is simpler, but a short outage would make a good prompt look bad.
+
+**What it costs:** one more column to look at. An accuracy is only worth trusting when "failed" is 0.

@@ -156,6 +156,9 @@ Exactly the same question is found without comparing meanings. Questions of more
 - A saved prompt version is never edited. A change creates a new version.
 - Each test case has one right decision: approve, reject or escalate. Accuracy is the share of exact matches.
 - Eval calls go through the gateway but skip the cache, so latency and cost are real.
+- The eval runner is a separate program. It takes queued runs from Postgres, so a long run never blocks an API. After a restart it continues where it stopped.
+- Time and cost come from the traces of the eval calls. If a backup model answers, the result does not count.
+- The accuracy of each model becomes its quality score for the `best` routing policy.
 - A person promotes a version by moving the `production` label. Moving it back is the rollback.
 
 ## 9. Observability (M7)

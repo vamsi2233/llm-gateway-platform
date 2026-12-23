@@ -29,7 +29,7 @@ async def create_team(
 ) -> str:
     """Create a team with one key and a default route. Returns the key, which is shown only once.
 
-    Normally the key is new. Our own refund agent brings its key, because it reads it from its settings.
+    Normally the key is new. Our own programs bring theirs (see ensure_team).
     """
     key = key or new_key()
     cache = cache or CacheSettings()
@@ -65,3 +65,17 @@ async def create_team(
             "INSERT INTO guardrail_policies (team_id, blocked_topics) VALUES ($1, $2)", team_id, blocked_topics or []
         )
     return key
+
+
+async def ensure_team(pool: asyncpg.Pool, name: str, key: str, rpm: int, monthly_inr: Decimal) -> None:
+    """For our own programs, such as the refund agent. Their key comes from the settings, not from us.
+
+    The key in the settings may have changed since the last start, and then the old one must stop working.
+    """
+    team_id = await pool.fetchval("SELECT id FROM teams WHERE name = $1", name)
+    if team_id is None:
+        await create_team(pool, name, rpm=rpm, monthly_inr=monthly_inr, cache=CacheSettings(enabled=False), key=key)
+    else:
+        await pool.execute(
+            "UPDATE api_keys SET key_hash = $2, key_prefix = $3 WHERE team_id = $1", team_id, hash_key(key), key[:8]
+        )

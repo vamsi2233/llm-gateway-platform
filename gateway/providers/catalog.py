@@ -1,9 +1,10 @@
 """The models we can use, and the provider that serves each one."""
 
+import asyncio
 import json
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import asyncpg
 import httpx
@@ -12,8 +13,11 @@ from gateway.providers.base import Provider, Usage
 from gateway.providers.google import GoogleProvider
 from gateway.providers.openai_compatible import OpenAICompatibleProvider
 from shared.config import Config
+from shared.db import DATABASE_IS_DOWN
 
 log = logging.getLogger("gateway")
+
+SCORES_EVERY_SECONDS = 60
 
 # Providers that need special handling. Every other one is plain OpenAI-compatible.
 SPECIAL_PROVIDERS = {"google": GoogleProvider}
@@ -76,3 +80,20 @@ async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Co
             if row["provider_name"] in providers
         ]
     )
+
+
+async def load_quality_scores(pool: asyncpg.Pool, catalog: ModelCatalog) -> None:
+    scores = {
+        row["id"]: float(row["quality_score"]) for row in await pool.fetch("SELECT id, quality_score FROM models")
+    }
+    catalog.models = [replace(model, quality_score=scores[model.id]) for model in catalog.models]
+
+
+async def follow_quality_scores(pool: asyncpg.Pool, catalog: ModelCatalog) -> None:
+    """Evals change the scores while we run. Everything else about a model changes only with a new deployment."""
+    while True:
+        await asyncio.sleep(SCORES_EVERY_SECONDS)
+        try:
+            await load_quality_scores(pool, catalog)
+        except DATABASE_IS_DOWN:
+            log.warning("the database is down, using old quality scores")

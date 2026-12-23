@@ -30,7 +30,7 @@ Today, 40 teams call 5 LLM providers directly.
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for the request flow, data model, trade-offs and failure handling.
 
 Read [docs/DECISIONS.md](docs/DECISIONS.md) for every design choice, why we made it and what it costs.
-[docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) lists what is still to build and what we want to improve later.
+[docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) lists what we want to improve later.
 
 ## Tech stack
 
@@ -153,6 +153,18 @@ Then send `{"model": "auto", "prompt": {"name": "greeting", "variables": {"name"
 
 After a change to `db/schema.sql`, run `docker compose down -v` first. This deletes the local data and creates the tables again.
 
+### Compare two prompts
+
+Two versions of the prompt `refund-decision` and 20 test cases are ready. This runs every case with both versions on every model, and prints accuracy, time and cost:
+
+```
+docker compose exec gateway python -m scripts.evals
+```
+
+It takes about three minutes, because the free providers limit the calls per minute. With the fake provider all calls fail, so use real models. To put the winner in production, promote it as above. No deploy is needed.
+
+The test cases are in `config/evals/refund_decisions.json`.
+
 ### Use real models
 
 1. Copy `.env.example` to `.env`, set `PROVIDERS_FILE=config/providers.json`, and fill in the provider's address and key.
@@ -177,11 +189,11 @@ uv run pytest
 | ID | Feature | Status |
 | --- | --- | --- |
 | M1 | Gateway with streaming, tool calls and team keys | Works locally with real models |
-| M2 | Routing, fallback and circuit breaker | Works locally. Quality scores for the `best` policy come with M6 |
+| M2 | Routing, fallback and circuit breaker | Works locally |
 | M3 | Budgets and rate limits | Works locally |
 | M4 | Semantic cache | Works locally. The hit rate is in the traces, but not on a dashboard yet |
 | M5 | Guardrails | Works locally |
-| M6 | Prompt registry and evals | Saved prompts work locally. Evals are designed |
+| M6 | Prompt registry and evals | Works locally with fake models. A test with real models is next |
 | M7 | Traces and dashboard | Traces work locally. The dashboard is designed |
 | M8 | Refund agent | Works locally with fake models. A test with real models is next |
 | | Test hooks for the judges | Work locally |

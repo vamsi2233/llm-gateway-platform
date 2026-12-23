@@ -1,18 +1,14 @@
-"""Copy the providers file into Postgres: python -m scripts.sync_providers
+"""Copies the providers file into Postgres.
 
 The file is the only place we edit. The tables are a copy, so that routes and traces can point at a model.
 """
 
-import asyncio
 import json
 import os
 from decimal import Decimal
 from pathlib import Path
 
 import asyncpg
-
-from shared.config import load_config
-from shared.db import connect
 
 
 async def sync_providers(pool: asyncpg.Pool, path: str) -> None:
@@ -83,13 +79,3 @@ async def save_price(connection, model_id: int, input_inr: Decimal, output_inr: 
             input_inr,
             output_inr,
         )
-
-
-async def main() -> None:
-    pool = await connect(load_config().database_url)
-    await sync_providers(pool, os.environ["PROVIDERS_FILE"])
-    await pool.close()
-
-
-if __name__ == "__main__":
-    asyncio.run(main())

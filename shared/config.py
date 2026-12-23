@@ -13,8 +13,9 @@ class Config:
     first_text_seconds: float  # how long a provider may take to start answering
     next_text_seconds: float  # longest pause allowed in the middle of a stream
     full_answer_seconds: float  # how long an answer that is not streamed may take
-    gateway_url: str = ""  # where the refund agent finds the gateway
+    gateway_url: str = ""  # where our own programs find the gateway
     refund_agent_key: str = ""  # the refund agent's own team key
+    eval_runner_key: str = ""  # the eval runner's own team key
     eval_hooks: bool = False  # switches on /api/eval/..., where anyone can create a team
 
 
@@ -30,5 +31,6 @@ def load_config() -> Config:
         full_answer_seconds=float(os.environ.get("FULL_ANSWER_SECONDS", "30")),
         gateway_url=os.environ.get("GATEWAY_URL", "http://localhost:8000"),
         refund_agent_key=os.environ.get("REFUND_AGENT_KEY", ""),
+        eval_runner_key=os.environ.get("EVAL_RUNNER_KEY", ""),
         eval_hooks=os.environ.get("EVAL_HOOKS", "").lower() == "true",
     )

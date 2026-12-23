@@ -26,16 +26,17 @@ services:
       interval: 5s
       retries: 10
 
-  # Runs once: copies the providers file into Postgres and prepares the refund agent, then stops.
+  # Runs once and stops: copies the providers file into Postgres, and prepares the refund agent and the evals.
   setup:
     build: .
-    command: sh -c "python -m scripts.sync_providers && python -m scripts.seed_refund_agent"
+    command: python -m scripts.setup
     environment: &environment
       DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
       REDIS_URL: redis://redis:6379/0
       PLATFORM_DAILY_INR: ${PLATFORM_DAILY_INR:-}
       GATEWAY_URL: http://gateway:8000
       REFUND_AGENT_KEY: ${REFUND_AGENT_KEY:-tmt_only-for-local-development}
+      EVAL_RUNNER_KEY: ${EVAL_RUNNER_KEY:-tmt_evals-only-for-local-development}
       EVAL_HOOKS: ${EVAL_HOOKS:-true}
       PROVIDERS_FILE: ${PROVIDERS_FILE:-config/providers.fake.json}
       FAKE_PROVIDER_KEY: ${FAKE_PROVIDER_KEY:-fake}
@@ -101,6 +102,15 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_started
+
+  # Compares prompt versions and models. It waits until someone starts a run.
+  eval-runner:
+    build: .
+    command: python -m eval_runner.main
+    environment: *environment
+    depends_on:
+      setup:
+        condition: service_completed_successfully
 
   # Pretends to be two LLM providers, so the project runs without any keys.
   fake-provider:

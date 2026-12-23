@@ -1,30 +1,7 @@
-# Still to build, and improvements for later
+# Improvements for later
 
-Two lists: parts that the project must have, and ideas that would make it better. When something is built, remove it
-here and write down any new choice in [DECISIONS.md](DECISIONS.md).
-
-## Must have: evals (M6)
-
-**Today:** the prompt registry works: versions, variables, and promoting a version without a deploy. For evals, only
-the empty tables exist: `datasets`, `test_cases`, `eval_runs` and `eval_results` in `db/schema.sql`.
-
-| Part | What it must do |
-| --- | --- |
-| Datasets | Store test cases. Each has the values for the prompt's variables and the one right decision |
-| Eval runner | A separate program. It runs every test case with prompt v1 and v2 on 2 models |
-| Comparison | Show accuracy, latency and cost for each pair of prompt and model |
-
-**Plan**
-
-1. Start with about 20 refund cases. The right decision is approve, reject or escalate.
-2. 20 cases, 2 prompt versions and 2 models make 80 calls. They must stay below the providers' free limits.
-3. Calls go through the gateway like any other team's, but skip the cache, so latency and cost are real.
-4. A person looks at the comparison and promotes the better version.
-5. The accuracy of each model also becomes its quality score for the "best" routing policy. Until then, all models
-   have the same score.
-
-**To agree first:** an answer is correct only if the decision matches exactly
-([decision 20](DECISIONS.md#20-eval-accuracy-is-an-exact-match)).
+Ideas that would make the project better. When something is built, remove it here and write down any new choice in
+[DECISIONS.md](DECISIONS.md).
 
 ## Improvement: blocked topics
 

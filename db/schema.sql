@@ -152,11 +152,10 @@ CREATE TABLE eval_results (
     test_case_id      BIGINT NOT NULL REFERENCES test_cases (id),
     prompt_version_id BIGINT NOT NULL REFERENCES prompt_versions (id),
     model_id          BIGINT NOT NULL REFERENCES models (id),
+    request_id        UUID,                 -- finds the trace, which has the time and the cost
     answer            TEXT,
     correct           BOOLEAN NOT NULL,
-    latency_ms        INTEGER,
-    cost_inr          NUMERIC(14, 6) NOT NULL DEFAULT 0,
-    error             TEXT,
+    error             TEXT,                 -- why there is no answer, after several tries
     PRIMARY KEY (run_id, test_case_id, prompt_version_id, model_id)
 );
 
