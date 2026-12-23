@@ -7,7 +7,7 @@ dependencies = [
     "fastapi",
     "httpx",
     "jsonschema>=4.26.0",
-    "numpy>=2.5.5",
+    "numpy<2.4",  # newer versions crash on a basic CPU, such as an emulated one in Docker on a Mac
     "onnxruntime>=1.32.0",
     "redis>=8.2.1",
     "tokenizers<1",
