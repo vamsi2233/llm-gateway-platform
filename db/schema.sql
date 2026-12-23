@@ -226,18 +226,37 @@ CREATE TABLE provider_attempts (
 
 CREATE SCHEMA refund_agent;
 
-CREATE TABLE refund_agent.orders (
-    id            TEXT PRIMARY KEY CHECK (id LIKE 'ORD-%'),
-    customer_name TEXT NOT NULL,
-    items         TEXT NOT NULL,
-    amount_inr    NUMERIC(10, 2) NOT NULL CHECK (amount_inr > 0),
-    status        TEXT NOT NULL CHECK (status IN ('preparing', 'delivered', 'cancelled')),
-    ordered_at    TIMESTAMPTZ NOT NULL
+CREATE SEQUENCE refund_agent.order_numbers START 1001;
+
+-- Every visitor of the chat page is a new customer with one conversation.
+CREATE TABLE refund_agent.customers (
+    id         UUID PRIMARY KEY,            -- also the conversation_id in the traces
+    name       TEXT NOT NULL,
+    messages   JSONB NOT NULL DEFAULT '[]', -- the conversation so far, in the OpenAI format
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE refund_agent.orders (
+    id          TEXT PRIMARY KEY DEFAULT 'ORD-' || nextval('refund_agent.order_numbers'),
+    customer_id UUID NOT NULL REFERENCES refund_agent.customers (id),
+    items       TEXT NOT NULL,
+    amount_inr  NUMERIC(10, 2) NOT NULL CHECK (amount_inr > 0),
+    status      TEXT NOT NULL CHECK (status IN ('preparing', 'delivered', 'cancelled')),
+    ordered_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX orders_by_customer ON refund_agent.orders (customer_id);
 
 CREATE TABLE refund_agent.refunds (
     order_id   TEXT PRIMARY KEY REFERENCES refund_agent.orders (id),  -- the primary key allows one refund per order
     amount_inr NUMERIC(10, 2) NOT NULL CHECK (amount_inr > 0),
     reason     TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Cases that a person must decide.
+CREATE TABLE refund_agent.escalations (
+    order_id   TEXT PRIMARY KEY REFERENCES refund_agent.orders (id),
+    summary    TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

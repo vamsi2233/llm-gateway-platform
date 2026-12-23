@@ -9,6 +9,7 @@ The last message decides what happens:
   "slow"       streams for a long time
   "echo ..."   any other text is sent back
 A test can also put exact answers in 'replies'. They are used first, one for each request.
+The reply "call get_order {...}" asks for that tool with those arguments.
 If the request has tools, it asks for the first tool once, then answers with the tool's result.
 """
 
@@ -30,6 +31,7 @@ async def chat_completions(provider: str, request: Request):
     body = await request.json()
     received.append({**body, "provider": provider})
     last = body["messages"][-1]
+    is_scripted = bool(replies)
     text = broken.get(provider) or (replies.pop(0) if replies else last.get("content")) or ""
 
     if text.startswith("fail "):
@@ -39,9 +41,12 @@ async def chat_completions(provider: str, request: Request):
         await asyncio.sleep(60)
 
     usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
-    if body.get("tools") and last["role"] != "tool":
-        name = body["tools"][0]["function"]["name"]
-        call = {"id": "call_1", "type": "function", "function": {"name": name, "arguments": '{"order_id": "ORD-1"}'}}
+    wants_tool = is_scripted and text.startswith("call ")
+    if wants_tool or (body.get("tools") and last["role"] != "tool" and not is_scripted):
+        name, arguments = body["tools"][0]["function"]["name"], '{"order_id": "ORD-1"}'
+        if wants_tool:
+            _, name, arguments = text.split(" ", 2)
+        call = {"id": "call_1", "type": "function", "function": {"name": name, "arguments": arguments}}
         message, finish = {"role": "assistant", "content": None, "tool_calls": [call]}, "tool_calls"
     else:
         message, finish = {"role": "assistant", "content": text}, "stop"

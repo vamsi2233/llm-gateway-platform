@@ -49,6 +49,7 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /v1/chat/completions` | Chat completions, with streaming and tool calls |
+| `GET /agent` | The refund agent's chat page |
 | `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
 | `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
 
@@ -92,6 +93,12 @@ curl -X POST http://localhost:8080/api/eval/team -d '{"rpm": 5, "budget_inr": 1,
 
 Every field is optional. Without them, a team gets 600 requests a minute and ₹25 a month.
 [Decision 47](docs/DECISIONS.md#47-limits-for-teams-made-by-the-test-hook) explains why.
+
+### Talk to the refund agent
+
+Open `http://localhost:8080/agent`. You are a new customer with four demo orders. The page also shows which tools the agent used, and the traces of the chat.
+
+It needs real models, because the fake provider cannot hold a conversation.
 
 ### See the fallback work
 
@@ -176,5 +183,5 @@ uv run pytest
 | M5 | Guardrails | Works locally |
 | M6 | Prompt registry and evals | Saved prompts work locally. Evals are designed |
 | M7 | Traces and dashboard | Traces work locally. The dashboard is designed |
-| M8 | Refund agent | Designed |
+| M8 | Refund agent | Works locally with fake models. A test with real models is next |
 | | Test hooks for the judges | Work locally |

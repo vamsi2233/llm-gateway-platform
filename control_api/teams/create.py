@@ -25,9 +25,13 @@ async def create_team(
     monthly_tokens: int | None = None,
     blocked_topics: list[str] | None = None,
     cache: CacheSettings | None = None,
+    key: str | None = None,
 ) -> str:
-    """Create a team with one key and a default route. Returns the key, which is shown only once."""
-    key = new_key()
+    """Create a team with one key and a default route. Returns the key, which is shown only once.
+
+    Normally the key is new. Our own refund agent brings its key, because it reads it from its settings.
+    """
+    key = key or new_key()
     cache = cache or CacheSettings()
     async with pool.acquire() as connection, connection.transaction():
         team_id = await connection.fetchval(

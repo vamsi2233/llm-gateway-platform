@@ -174,6 +174,10 @@ Exactly the same question is found without comparing meanings. Questions of more
 - The agent is a normal customer of the gateway, with its own team, key and budget.
 - The model can only ask for a refund. `issue_refund` checks the rules again in code, so a tricked model cannot give a refund that is not allowed.
 - Each order can be refunded once. Refunds above ₹1,000 go to a person.
+- The agent only sees the orders of the customer it is talking to. The price comes from our database, never from the model.
+- The rules are in `refund_agent/policy.py`. It has no model and no database, so every rule has a simple test.
+- Every visitor of `/agent` becomes a new customer with their own demo orders, so two testers never disturb each other.
+- The customer's ID is also the `X-Conversation-Id`. The page uses it to show the traces of its own chat: numbers and names, but no text.
 - The agent stops after 8 model calls, so it cannot loop forever.
 
 ## 11. Data model

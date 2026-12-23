@@ -65,6 +65,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [46](#46-streamed-json-is-sent-when-it-is-complete) | Streamed JSON is sent when it is complete | Accepted |
 | **Control API** | | |
 | [47](#47-limits-for-teams-made-by-the-test-hook) | Limits for teams made by the test hook | Proposed |
+| [48](#48-every-visitor-of-the-refund-agent-is-a-new-customer) | Every visitor of the refund agent is a new customer | Proposed |
 
 ---
 
@@ -310,6 +311,8 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 ### 21. Code, not the model, approves a refund
 
 **Choice:** the model can only ask for a refund. The `issue_refund` tool checks the rules again in code. Each order can be refunded once, and refunds above ₹1,000 go to a person.
+
+The other demo rules: the order is delivered, it is at most 2 days old, and the problem is our fault, such as cold food. A problem that is not on the list goes to a person.
 
 **Why:** a customer can trick a model with clever text, but not a rule in code.
 
@@ -610,3 +613,13 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** the same values as normal teams, which means 60 requests a minute and no budget.
 
 **What it costs:** a test that sends a budget and also expects cache hits will not see any.
+
+### 48. Every visitor of the refund agent is a new customer
+
+**Choice:** opening `/agent` creates a customer with four fresh orders. The page has no login. It shows the traces of its own chat, without any text.
+
+**Why:** an order can be refunded only once. With shared orders, the second tester would find nothing left to refund.
+
+**Other option:** one customer with a test login. It is closer to a real app, but testers would disturb each other.
+
+**What it costs:** some rows for each visit, and anyone can use the page. The agent's own team limits (300 requests a minute, ₹100 a month) cap what that can cost.
