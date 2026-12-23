@@ -68,12 +68,30 @@ docker compose exec gateway python -m scripts.create_team demo
 The second command prints an API key. Use it here:
 
 ```
-curl http://localhost:8000/v1/chat/completions \
+curl http://localhost:8080/v1/chat/completions \
   -H "Authorization: Bearer <key>" \
   -d '{"model": "auto", "messages": [{"role": "user", "content": "hello"}]}'
 ```
 
 Add `"stream": true` to get the answer piece by piece.
+
+| Address | What answers |
+| --- | --- |
+| `http://localhost:8080` | Everything, the same as on the live site. Caddy passes the call on to the right service |
+| `http://localhost:8000` | The gateway alone |
+| `http://localhost:8001` | The control API alone |
+
+### Use the test hooks
+
+They need no login. `EVAL_HOOKS=false` in `.env` switches them off.
+
+```
+curl http://localhost:8080/api/eval/providers
+curl -X POST http://localhost:8080/api/eval/team -d '{"rpm": 5, "budget_inr": 1, "blocked_topics": ["politics"]}'
+```
+
+Every field is optional. Without them, a team gets 600 requests a minute and ₹25 a month.
+[Decision 47](docs/DECISIONS.md#47-limits-for-teams-made-by-the-test-hook) explains why.
 
 ### See the fallback work
 
@@ -159,3 +177,4 @@ uv run pytest
 | M6 | Prompt registry and evals | Saved prompts work locally. Evals are designed |
 | M7 | Traces and dashboard | Traces work locally. The dashboard is designed |
 | M8 | Refund agent | Designed |
+| | Test hooks for the judges | Work locally |

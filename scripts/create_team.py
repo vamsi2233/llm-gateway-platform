@@ -7,7 +7,7 @@ import argparse
 import asyncio
 from decimal import Decimal
 
-from control_api.teams import CacheSettings, create_team
+from control_api.teams.create import CacheSettings, create_team
 from shared.config import load_config
 from shared.db import connect
 

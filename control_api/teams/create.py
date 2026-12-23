@@ -1,4 +1,4 @@
-"""Creates teams. The control API and its test hook will use this too."""
+"""Creates a team with everything it needs. The test hook and the create_team script both use this."""
 
 from dataclasses import dataclass
 from decimal import Decimal

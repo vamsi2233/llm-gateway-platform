@@ -7,7 +7,7 @@ import asyncpg
 import openai
 import pytest
 
-from control_api.prompts import promote, save_version
+from control_api.prompts.versions import promote, save_version
 from shared.prompts import fill, find_variables
 from shared.redis import connect_redis
 from tests import fake_provider

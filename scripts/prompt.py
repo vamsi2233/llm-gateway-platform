@@ -7,7 +7,7 @@ python -m scripts.prompt promote greeting 1
 import argparse
 import asyncio
 
-from control_api.prompts import promote, save_version
+from control_api.prompts.versions import promote, save_version
 from shared.config import load_config
 from shared.db import connect
 from shared.redis import connect_redis

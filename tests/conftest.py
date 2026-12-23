@@ -38,7 +38,7 @@ def start_server(app) -> str:
 
 
 async def prepare_database(providers_file: str) -> str:
-    from control_api.teams import CacheSettings, create_team
+    from control_api.teams.create import CacheSettings, create_team
     from scripts.sync_providers import sync_providers
 
     server, name = DATABASE_URL.rsplit("/", 1)
@@ -73,6 +73,7 @@ def gateway(tmp_path_factory):
         FIRST_TEXT_SECONDS="1",
         NEXT_TEXT_SECONDS="1",
         FULL_ANSWER_SECONDS="1",
+        EVAL_HOOKS="true",
     )
     key = asyncio.run(prepare_database(str(providers_file)))
 
@@ -102,7 +103,7 @@ def new_client(gateway):
 
     def create(**settings) -> OpenAI:
         async def create_team_in_database() -> str:
-            from control_api.teams import CacheSettings, create_team
+            from control_api.teams.create import CacheSettings, create_team
 
             all_settings = {"cache": CacheSettings(enabled=False), **settings}
             async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:

@@ -47,6 +47,8 @@ The tags M1 to M8 show which requirement each part covers.
 | **Eval runner** | Runs test cases through the gateway and saves the scores | Calls providers directly |
 | **Refund agent** | Resolves refund requests using tools | Calls providers directly |
 
+**One public address:** Caddy sends `/v1/...` to the gateway and everything else to the control API. The settings are in `deploy/Caddyfile`.
+
 **The rule for splitting services:** work needed to answer a call stays inside the gateway. Everything else goes outside, so it cannot slow a call down.
 
 **Redis or Postgres?** Redis holds data that changes every second: rate counters, budget use, breaker state and the trace queue. Postgres holds everything that must last.
@@ -239,7 +241,7 @@ This is a summary. [docs/DECISIONS.md](docs/DECISIONS.md) explains every choice 
 | Postgres | Use the settings in memory and skip the cache. Settings cannot be changed |
 | Embedding model | Skip the cache and call a provider |
 | Trace writer | Traces wait in Redis |
-| Control API | No effect on LLM calls |
+| Control API | No effect on LLM calls. Settings, the dashboard and the test hooks are not available |
 
 ## 14. What breaks first at 10x
 

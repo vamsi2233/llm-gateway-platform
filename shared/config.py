@@ -13,6 +13,7 @@ class Config:
     first_text_seconds: float  # how long a provider may take to start answering
     next_text_seconds: float  # longest pause allowed in the middle of a stream
     full_answer_seconds: float  # how long an answer that is not streamed may take
+    eval_hooks: bool = False  # switches on /api/eval/..., where anyone can create a team
 
 
 def load_config() -> Config:
@@ -24,5 +25,6 @@ def load_config() -> Config:
         platform_daily_inr=float(daily_inr) if daily_inr else None,
         first_text_seconds=float(os.environ.get("FIRST_TEXT_SECONDS", "15")),
         next_text_seconds=float(os.environ.get("NEXT_TEXT_SECONDS", "30")),
-        full_answer_seconds=float(os.environ.get("FULL_ANSWER_SECONDS", "120")),
+        full_answer_seconds=float(os.environ.get("FULL_ANSWER_SECONDS", "30")),
+        eval_hooks=os.environ.get("EVAL_HOOKS", "").lower() == "true",
     )

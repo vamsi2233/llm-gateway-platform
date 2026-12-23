@@ -33,7 +33,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [18](#18-blocked-topics-by-words-and-meaning) | Blocked topics by words and meaning | Accepted |
 | **Prompts, evals and the agent** | | |
 | [19](#19-prompt-versions-never-change) | Prompt versions never change | Accepted |
-| [20](#20-eval-accuracy-is-an-exact-match) | Eval accuracy is an exact match | Proposed |
+| [20](#20-eval-accuracy-is-an-exact-match) | Eval accuracy is an exact match | Accepted |
 | [21](#21-code-not-the-model-approves-a-refund) | Code, not the model, approves a refund | Proposed |
 | **Gateway calls and limits** | | |
 | [22](#22-call-providers-with-plain-http) | Call providers with plain HTTP | Accepted |
@@ -57,12 +57,14 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [39](#39-routing-numbers-stay-in-gateway-memory) | Routing numbers stay in gateway memory | Accepted |
 | [40](#40-try-a-skipped-provider-before-giving-up) | Try a skipped provider before giving up | Accepted |
 | **Limits, guardrails and cache** | | |
-| [41](#41-the-platform-pays-for-its-own-small-checks) | The platform pays for its own small checks | Proposed |
-| [42](#42-lost-counters-are-added-up-again-from-traces) | Lost counters are added up again from traces | Proposed |
-| [43](#43-saved-prompts-use-a-prompt-field-in-the-request) | Saved prompts use a `prompt` field in the request | Proposed |
-| [44](#44-a-cached-answer-reports-zero-tokens) | A cached answer reports zero tokens | Proposed |
-| [45](#45-word-rules-after-the-similarity-check) | Word rules after the similarity check | Proposed |
-| [46](#46-streamed-json-is-sent-when-it-is-complete) | Streamed JSON is sent when it is complete | Proposed |
+| [41](#41-the-platform-pays-for-its-own-small-checks) | The platform pays for its own small checks | Accepted |
+| [42](#42-lost-counters-are-added-up-again-from-traces) | Lost counters are added up again from traces | Accepted |
+| [43](#43-saved-prompts-use-a-prompt-field-in-the-request) | Saved prompts use a `prompt` field in the request | Accepted |
+| [44](#44-a-cached-answer-reports-zero-tokens) | A cached answer reports zero tokens | Accepted |
+| [45](#45-word-rules-after-the-similarity-check) | Word rules after the similarity check | Accepted |
+| [46](#46-streamed-json-is-sent-when-it-is-complete) | Streamed JSON is sent when it is complete | Accepted |
+| **Control API** | | |
+| [47](#47-limits-for-teams-made-by-the-test-hook) | Limits for teams made by the test hook | Proposed |
 
 ---
 
@@ -346,7 +348,7 @@ Parts are passed into `GatewayService` instead of being created inside it, so te
 
 ### 24. Time out on the first text, then on gaps
 
-**Choice:** one limit for how long a provider may take to start a streamed answer, and another for the gap between pieces. A non-streamed call has one limit for the whole answer.
+**Choice:** one limit for how long a provider may take to start a streamed answer, and another for the gap between pieces. A non-streamed call has one limit for the whole answer: 30 seconds.
 
 **Why:** a long answer that keeps arriving is healthy. A provider that sends nothing is not, and we want to switch quickly.
 
@@ -594,3 +596,17 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** stream at once and report an error at the end. It is faster, but there is no way to repair the answer.
 
 **What it costs:** the first text arrives later.
+
+### 47. Limits for teams made by the test hook
+
+**Choice:** `POST /api/eval/team` uses these values when a test does not send its own:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Requests per minute | 600 | A test that sets no limit should not run into one, for example with 50 streams at once |
+| Budget | ₹25 a month | Anyone can create a team here, so each one can spend only a little ([decision 34](#34-cap-what-the-public-link-can-spend)) |
+| Cache | On, but off if the test sends a budget | A cached answer costs ₹0, so repeating one question would never use up the budget |
+
+**Other option:** the same values as normal teams, which means 60 requests a minute and no budget.
+
+**What it costs:** a test that sends a budget and also expects cache hits will not see any.

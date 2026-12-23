@@ -9,7 +9,7 @@ from pathlib import Path
 import asyncpg
 import pytest
 
-from control_api.teams import CacheSettings
+from control_api.teams.create import CacheSettings
 from gateway.cache.details import same_details
 from gateway.cache.semantic_cache import SemanticCache, can_be_saved, read_question
 from gateway.embeddings.embedder import Embedder, similarity
@@ -75,6 +75,7 @@ def test_same_question_is_answered_from_the_cache(cached, saved_trace, stream):
     row, outcomes = saved_trace(headers["x-request-id"])
     assert (row["cache"], row["cost_inr"], outcomes) == ("hit", 0, [])
     assert row["saved_inr"] == Decimal("0.000270")
+    assert row["route_id"] and headers["x-tomato-route"] == "default"
 
 
 def test_streamed_answer_is_saved_too(cached):
