@@ -30,6 +30,7 @@ Today, 40 teams call 5 LLM providers directly.
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for the request flow, data model, trade-offs and failure handling.
 
 Read [docs/DECISIONS.md](docs/DECISIONS.md) for every design choice, why we made it and what it costs.
+[docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) lists what we want to improve later.
 
 ## Tech stack
 
