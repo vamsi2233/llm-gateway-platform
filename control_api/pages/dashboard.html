@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Tomato AI Platform</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Tomato AI Platform</h1>
+  <a href="/" aria-current="page">Dashboard</a>
+  <a href="/prompts">Prompts and evals</a>
+  <a href="/agent">Refund agent</a>
+  <button id="logout">Log out</button>
+</header>
+<main>
+  <div class="row" id="ranges" role="group" aria-label="Time range"></div>
+  <p id="error" class="error" role="alert"></p>
+  <div class="tiles" id="tiles"></div>
+  <div class="columns">
+    <section>
+      <h2>Latency</h2>
+      <p class="hint">Half of the answers were faster than p50, and 95% were faster than p95. Refused calls do not count.</p>
+      <div class="legend"><span><i style="background: var(--p50)"></i>p50</span><span><i style="background: var(--p95)"></i>p95</span></div>
+      <div class="chart" id="chart"></div>
+    </section>
+    <section>
+      <h2>Spend by team</h2>
+      <p class="hint">The eight teams that spent the most.</p>
+      <div id="spend"></div>
+    </section>
+  </div>
+  <section>
+    <h2>Teams</h2>
+    <p class="hint">An error is a call that we could not answer. A refusal is a limit or a guardrail doing its job.</p>
+    <div class="scroll"><table id="teams"></table></div>
+  </section>
+  <section>
+    <h2>Latest traces</h2>
+    <p class="hint">The last 50 requests. Click one to see every try, and the text without private data.</p>
+    <div class="scroll"><table id="traces"></table></div>
+  </section>
+</main>
+<dialog id="trace"></dialog>
+<script type="module">
+  import { add, api, find, ms, percent, rupees, showTable, time } from "/static/common.js";
+  import { showLatency } from "/static/chart.js";
+
+  const RANGES = { "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days" };
+  const yes = value => value ? "yes" : "no";
+  let range = "24h";
+
+  function showTiles(total) {
+    find("tiles").replaceChildren();
+    for (const [title, value] of [
+      ["Requests", total.requests.toLocaleString()],
+      ["p50 latency", ms(total.p50_ms)],
+      ["p95 latency", ms(total.p95_ms)],
+      ["Error rate", percent(total.error_rate)],
+      ["Spend", rupees(total.cost_inr)],
+      ["Cache hit rate", percent(total.cache_hit_rate)],
+      ["Saved by the cache", rupees(total.saved_inr)],
+      ["Time in our gateway, p95", ms(total.p95_overhead_ms)],
+    ]) {
+      const tile = add(find("tiles"), "div", "", "tile");
+      add(tile, "span", title);
+      add(tile, "b", value ?? "–");
+    }
+  }
+
+  function showSpend(teams) {
+    find("spend").replaceChildren();
+    const highest = Math.max(...teams.map(team => team.cost_inr));
+    if (!(highest > 0)) return add(find("spend"), "p", "Nothing was spent in this time.", "hint");
+    for (const team of teams.filter(team => team.cost_inr > 0).slice(0, 8)) {
+      const bar = add(find("spend"), "div", "", "bar");
+      const line = add(bar, "div");
+      add(line, "span", team.team).title = team.team;
+      add(line, "span", rupees(team.cost_inr));
+      add(bar, "i").style.width = `${team.cost_inr / highest * 100}%`;
+    }
+  }
+
+  const showTeams = teams => showTable(find("teams"), [
+    ["Team", team => team.team],
+    ["Requests", team => team.requests, "number"],
+    ["p50", team => ms(team.p50_ms), "number"],
+    ["p95", team => ms(team.p95_ms), "number"],
+    ["Error rate", team => percent(team.error_rate), "number"],
+    ["Refused", team => team.refused, "number"],
+    ["Spend", team => rupees(team.cost_inr), "number"],
+    ["Cache hit rate", team => percent(team.cache_hit_rate), "number"],
+  ], teams);
+
+  const showTraces = traces => showTable(find("traces"), [
+    ["Time", trace => time(trace.created_at)],
+    ["Team", trace => trace.team],
+    ["Status", trace => trace.error_code ? `${trace.status_code} ${trace.error_code}` : trace.status_code],
+    ["Route", trace => trace.route],
+    ["Provider", trace => trace.provider],
+    ["Model", trace => trace.model],
+    ["Tokens in / out", trace => `${trace.input_tokens} / ${trace.output_tokens}`, "number"],
+    ["Cost", trace => rupees(trace.cost_inr), "number"],
+    ["Time taken", trace => ms(trace.latency_ms), "number"],
+    ["Cache", trace => trace.cache],
+    ["Fallback", trace => yes(trace.fallback)],
+  ], traces, showTrace);
+
+  async function showTrace({ request_id }) {
+    const trace = await api(`/api/admin/traces/${request_id}`);
+    const dialog = find("trace");
+    dialog.replaceChildren();
+    add(dialog, "h2", `Request ${trace.request_id}`);
+    add(dialog, "p", `${trace.team ?? "unknown key"}, ${time(trace.created_at)}. Private data replaced: ${yes(trace.private_data)}. `
+      + `Streamed: ${yes(trace.streamed)}. JSON repaired: ${yes(trace.json_repaired)}. Failure on purpose: ${yes(trace.chaos)}. `
+      + `First text after: ${ms(trace.first_text_ms) ?? "–"}. Time in our gateway: ${ms(trace.overhead_ms) ?? "–"}.`, "hint");
+    showTable(add(dialog, "table"), [
+      ["Try", attempt => attempt.attempt],
+      ["Provider", attempt => attempt.provider],
+      ["Model", attempt => attempt.model],
+      ["Result", attempt => attempt.outcome],
+      ["Time taken", attempt => ms(attempt.latency_ms), "number"],
+    ], trace.attempts);
+    for (const part of ["request", "response"]) {
+      add(dialog, "h2", part === "request" ? "Request" : "Response").style.marginTop = "14px";
+      add(dialog, "pre", trace[part] ? JSON.stringify(trace[part], null, 2) : "No text was saved, or it is older than 7 days.");
+    }
+    add(dialog, "button", "Close").onclick = () => dialog.close();
+    dialog.showModal();
+  }
+
+  async function show() {
+    try {
+      const wanted = range;
+      const [stats, { traces }] = await Promise.all([api(`/api/admin/stats?range=${range}`), api(`/api/admin/traces?range=${range}`)]);
+      if (wanted !== range) return; // someone chose another range in the meantime
+      showTiles(stats.total);
+      showLatency(find("chart"), stats);
+      showSpend(stats.teams);
+      showTeams(stats.teams);
+      showTraces(traces);
+      find("error").textContent = "";
+    } catch (error) {
+      find("error").textContent = `The numbers could not be loaded: ${error.message}`;
+    }
+  }
+
+  for (const [name, title] of Object.entries(RANGES)) {
+    const button = add(find("ranges"), "button", title, "plain");
+    button.setAttribute("aria-pressed", name === range);
+    button.onclick = () => {
+      range = name;
+      for (const other of find("ranges").children) other.setAttribute("aria-pressed", other === button);
+      show();
+    };
+  }
+  show();
+  setInterval(show, 15_000);
+</script>
+</body>
+</html>

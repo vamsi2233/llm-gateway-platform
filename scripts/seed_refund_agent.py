@@ -25,6 +25,7 @@ Rules:
 
 
 async def seed(pool: asyncpg.Pool, redis: Redis, key: str) -> None:
-    await ensure_team(pool, NAME, key, rpm=300, monthly_inr=Decimal(100))
+    # In our evals, the most accurate model was much better than the cheapest one.
+    await ensure_team(pool, NAME, key, rpm=300, monthly_inr=Decimal(100), policy="best")
     if not await pool.fetchval("SELECT 1 FROM prompts WHERE name = $1", NAME):
         await promote(pool, redis, NAME, await save_version(pool, NAME, PROMPT))

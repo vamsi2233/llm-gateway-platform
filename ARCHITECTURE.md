@@ -167,6 +167,9 @@ Exactly the same question is found without comparing meanings. Questions of more
 
 - Every request leaves a trace, including refused requests and cache hits.
 - If the trace writer stops, traces wait in Redis and are saved when it returns.
+- The dashboard calculates its numbers from the traces when someone opens it, so it always agrees with the budgets.
+- An error is a call that we could not answer (5xx). Refusals by a limit or a guardrail are counted apart.
+- The admin pages need a login. Every path under `/api/admin/` checks it.
 - If the in-memory queue is full, new traces are dropped and counted. A request never waits.
 - Traces are delivered at least once. A repeated request ID is ignored, so nothing is counted twice.
 

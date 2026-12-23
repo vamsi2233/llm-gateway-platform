@@ -44,3 +44,17 @@ async def promote(pool: asyncpg.Pool, redis: Redis, name: str, version: int) -> 
         return False
     await announce_settings_change(redis)
     return True
+
+
+async def list_prompts(pool: asyncpg.Pool) -> list[dict]:
+    """Every version of every prompt, the newest first."""
+    rows = await pool.fetch(
+        """
+        SELECT name, version, template, created_at, prompt_labels.version_id IS NOT NULL AS in_production
+        FROM prompts
+        JOIN prompt_versions ON prompt_versions.prompt_id = prompts.id
+        LEFT JOIN prompt_labels ON prompt_labels.version_id = prompt_versions.id AND label = 'production'
+        ORDER BY name, version DESC
+        """
+    )
+    return [dict(row) for row in rows]

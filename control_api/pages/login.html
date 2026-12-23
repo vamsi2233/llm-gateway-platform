@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · Tomato AI Platform</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><h1>Tomato AI Platform</h1></header>
+<main style="max-width: 420px">
+  <section>
+    <h2>Log in</h2>
+    <form id="form">
+      <label>Password <input id="password" type="password" autocomplete="current-password" required autofocus style="width: 100%"></label>
+      <p id="error" class="error" role="alert"></p>
+      <button>Log in</button>
+    </form>
+  </section>
+  <p class="hint">The <a href="/agent">refund agent</a> needs no login.</p>
+</main>
+<script type="module">
+  import { find } from "/static/common.js";
+
+  find("form").onsubmit = async event => {
+    event.preventDefault();
+    const response = await fetch("/api/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: find("password").value }),
+    });
+    if (response.ok) location.href = "/";
+    else find("error").textContent = response.status === 401 ? "This password is wrong." : "The login does not work right now.";
+  };
+</script>
+</body>
+</html>

@@ -43,6 +43,7 @@ class Answer:
     request_id: str | None  # finds the trace, which has the time and the cost
     decision: str | None = None
     error: str | None = None
+    may_retry: bool = True
 
 
 class Evaluator:
@@ -118,7 +119,7 @@ class Evaluator:
         """Call the gateway. If it fails, wait and try again."""
         answer = await self._ask_once(job)
         for seconds in self._retry_after_seconds:
-            if answer.error is None:
+            if answer.error is None or not answer.may_retry:
                 break
             await asyncio.sleep(seconds)
             answer = await self._ask_once(job)
@@ -133,7 +134,8 @@ class Evaluator:
             return Answer(None, error=f"the gateway did not answer: {type(error).__name__}")
         request_id = response.headers.get("X-Request-Id")
         if response.status_code != 200:
-            return Answer(request_id, error=response.text[:300])
+            is_our_mistake = 400 <= response.status_code < 500 and response.status_code != 429
+            return Answer(request_id, error=response.text[:300], may_retry=not is_our_mistake)
         if response.headers.get("X-Tomato-Model") != job.model:
             return Answer(request_id, error="another model answered, because this one failed")
         # The gateway has already checked that the answer fits our format.

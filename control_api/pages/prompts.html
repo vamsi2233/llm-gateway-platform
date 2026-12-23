@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompts and evals · Tomato AI Platform</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Tomato AI Platform</h1>
+  <a href="/">Dashboard</a>
+  <a href="/prompts" aria-current="page">Prompts and evals</a>
+  <a href="/agent">Refund agent</a>
+  <button id="logout">Log out</button>
+</header>
+<main>
+  <p id="error" class="error" role="alert"></p>
+  <div class="columns">
+    <section>
+      <h2>Compare two versions</h2>
+      <p class="hint">Every test case runs with both versions on every model. This takes a few minutes, because the providers limit the calls per minute.</p>
+      <form class="row" id="run">
+        <label>Prompt <select id="run-prompt"></select></label>
+        <label>Version <select id="run-first"></select></label>
+        <label>against <select id="run-second"></select></label>
+        <label>Test cases <select id="run-dataset"></select></label>
+        <button>Start</button>
+      </form>
+      <p class="hint" id="progress"></p>
+      <div class="scroll"><table id="comparison"></table></div>
+    </section>
+    <section>
+      <h2>Earlier runs</h2>
+      <p class="hint">Click one to see its result.</p>
+      <div class="scroll"><table id="runs"></table></div>
+    </section>
+  </div>
+  <section>
+    <h2>Prompt versions</h2>
+    <p class="hint">A saved version never changes. The gateway uses the one in production, and a promotion works at once, without a deploy.</p>
+    <div class="row"><label>Prompt <select id="prompt"></select></label></div>
+    <div id="versions"></div>
+  </section>
+  <section>
+    <h2>Save a new version</h2>
+    <p class="hint">Write a variable as {{name}}. A new version is not in production until you promote it.</p>
+    <form id="save">
+      <div class="row"><label>Prompt <input id="save-name" maxlength="100" required></label></div>
+      <label>Text <textarea id="save-text" maxlength="20000" required></textarea></label>
+      <p></p>
+      <button>Save</button>
+    </form>
+  </section>
+</main>
+<script type="module">
+  import { add, api, find, ms, percent, rupees, showTable, time } from "/static/common.js";
+
+  let prompts = [], runs = [], shownRun;
+
+  // Replaces the choices, but keeps the current one if it still exists.
+  function fillSelect(select, choices, preferred) {
+    const wanted = select.value || String(preferred ?? "");
+    select.replaceChildren();
+    choices.forEach(([value, title]) => { add(select, "option", title).value = value; });
+    if (choices.some(([value]) => String(value) === wanted)) select.value = wanted;
+  }
+
+  const versionsOf = name => prompts.filter(prompt => prompt.name === name);
+
+  function fillVersions() {
+    const versions = versionsOf(find("run-prompt").value).map(({ version }) => [version, `v${version}`]);
+    find("run-first").value = find("run-second").value = "";
+    fillSelect(find("run-first"), versions, versions[1]?.[0]);
+    fillSelect(find("run-second"), versions, versions[0]?.[0]);
+  }
+
+  function showVersions() {
+    find("versions").replaceChildren();
+    for (const { name, version, template, created_at, in_production } of versionsOf(find("prompt").value)) {
+      const line = add(find("versions"), "div", "", "row");
+      line.style.margin = "0";
+      line.style.alignItems = "center";
+      add(line, "b", `v${version}`);
+      add(line, "span", time(created_at), "hint").style.margin = "0";
+      if (in_production) add(line, "span", "in production", "live");
+      else add(line, "button", "Promote", "plain").onclick = () => act(() => api("/api/admin/prompts/promote", { name, version }));
+      add(find("versions"), "pre", template);
+    }
+  }
+
+  function showRuns() {
+    showTable(find("runs"), [
+      ["Run", run => run.id],
+      ["Started", run => time(run.created_at)],
+      ["Status", run => run.status],
+      ["Calls", run => `${run.finished_calls} / ${run.all_calls}`, "number"],
+    ], runs, run => { shownRun = run.id; showComparison(); });
+  }
+
+  async function showComparison() {
+    const run = runs.find(({ id }) => id === shownRun);
+    if (!run) return find("progress").textContent = "No run yet.";
+    find("progress").textContent = `Run ${run.id} with ${run.dataset}: ${run.status}, ${run.finished_calls} of ${run.all_calls} calls.`;
+    const { rows } = await api(`/api/admin/evals/${run.id}`);
+    showTable(find("comparison"), [
+      ["Prompt", row => `${row.prompt} v${row.version}`],
+      ["Model", row => row.model],
+      ["Accuracy", row => percent(row.accuracy), "number"],
+      ["Correct", row => `${row.correct} / ${row.answers}`, "number"],
+      ["Failed", row => row.failed, "number"],
+      ["p50", row => ms(row.p50_ms), "number"],
+      ["p95", row => ms(row.p95_ms), "number"],
+      ["Cost", row => rupees(row.cost_inr), "number"],
+    ], rows);
+  }
+
+  async function load() {
+    const names = new Set();
+    const answer = await api("/api/admin/prompts");
+    ({ prompts, runs } = answer);
+    prompts.forEach(({ name }) => names.add(name));
+    const choices = [...names].map(name => [name, name]);
+    const isFirstTime = !find("run-prompt").value;
+    fillSelect(find("run-prompt"), choices, "refund-decision");
+    fillSelect(find("prompt"), choices, "refund-decision");
+    fillSelect(find("run-dataset"), answer.datasets.map(({ name, cases }) => [name, `${name} (${cases})`]));
+    if (isFirstTime) fillVersions();
+    shownRun ??= runs[0]?.id;
+    showVersions();
+    showRuns();
+    await showComparison();
+  }
+
+  // Do something, then show what changed. If it fails, say why.
+  async function act(action) {
+    try {
+      await action();
+      await load();
+      find("error").textContent = "";
+    } catch (error) {
+      find("error").textContent = `That did not work: ${error.message}`;
+      window.scrollTo(0, 0);
+    }
+  }
+
+  find("run-prompt").onchange = fillVersions;
+  find("prompt").onchange = showVersions;
+  find("run").onsubmit = event => {
+    event.preventDefault();
+    const versions = [...new Set([find("run-first").value, find("run-second").value].map(Number))];
+    act(async () => {
+      const body = { dataset: find("run-dataset").value, prompt: find("run-prompt").value, versions };
+      shownRun = (await api("/api/admin/evals", body)).run_id;
+    });
+  };
+  find("save").onsubmit = event => {
+    event.preventDefault();
+    act(async () => {
+      const name = find("save-name").value.trim();
+      await api("/api/admin/prompts", { name, template: find("save-text").value });
+      find("save-text").value = "";
+      await load();
+      find("prompt").value = name;
+      find("run-prompt").value = name;
+      fillVersions();
+    });
+  };
+
+  act(async () => {});
+  // While a run is working, show its progress.
+  setInterval(() => runs.some(({ status }) => ["queued", "running"].includes(status)) && act(async () => {}), 3000);
+</script>
+</body>
+</html>

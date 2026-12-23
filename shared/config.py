@@ -16,6 +16,7 @@ class Config:
     gateway_url: str = ""  # where our own programs find the gateway
     refund_agent_key: str = ""  # the refund agent's own team key
     eval_runner_key: str = ""  # the eval runner's own team key
+    admin_password: str = ""  # for the dashboard; empty means that nobody can log in
     eval_hooks: bool = False  # switches on /api/eval/..., where anyone can create a team
 
 
@@ -32,5 +33,6 @@ def load_config() -> Config:
         gateway_url=os.environ.get("GATEWAY_URL", "http://localhost:8000"),
         refund_agent_key=os.environ.get("REFUND_AGENT_KEY", ""),
         eval_runner_key=os.environ.get("EVAL_RUNNER_KEY", ""),
+        admin_password=os.environ.get("ADMIN_PASSWORD", ""),
         eval_hooks=os.environ.get("EVAL_HOOKS", "").lower() == "true",
     )

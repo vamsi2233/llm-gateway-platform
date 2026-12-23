@@ -74,6 +74,7 @@ def gateway(tmp_path_factory):
         NEXT_TEXT_SECONDS="1",
         FULL_ANSWER_SECONDS="1",
         EVAL_HOOKS="true",
+        ADMIN_PASSWORD="test-password",
     )
     key = asyncio.run(prepare_database(str(providers_file)))
 

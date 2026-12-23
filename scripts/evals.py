@@ -38,7 +38,7 @@ async def main() -> None:
     pool = await connect(load_config().database_url)
     run_id = await start_run(pool, args.dataset, args.prompt, args.versions)
     if run_id is None:
-        raise SystemExit("there is no such dataset, prompt or version")
+        raise SystemExit("these test cases do not fit this prompt, or a name or version is wrong")
     print(f"run {run_id} started, please wait a few minutes")
     while (status := await find_status(pool, run_id)) in ("queued", "running"):
         await asyncio.sleep(2)

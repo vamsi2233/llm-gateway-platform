@@ -67,15 +67,20 @@ async def create_team(
     return key
 
 
-async def ensure_team(pool: asyncpg.Pool, name: str, key: str, rpm: int, monthly_inr: Decimal) -> None:
+async def ensure_team(
+    pool: asyncpg.Pool, name: str, key: str, rpm: int, monthly_inr: Decimal, policy: str = "cheapest"
+) -> None:
     """For our own programs, such as the refund agent. Their key comes from the settings, not from us.
 
     The key in the settings may have changed since the last start, and then the old one must stop working.
     """
     team_id = await pool.fetchval("SELECT id FROM teams WHERE name = $1", name)
     if team_id is None:
-        await create_team(pool, name, rpm=rpm, monthly_inr=monthly_inr, cache=CacheSettings(enabled=False), key=key)
+        await create_team(
+            pool, name, rpm=rpm, policy=policy, monthly_inr=monthly_inr, cache=CacheSettings(enabled=False), key=key
+        )
     else:
         await pool.execute(
             "UPDATE api_keys SET key_hash = $2, key_prefix = $3 WHERE team_id = $1", team_id, hash_key(key), key[:8]
         )
+        await pool.execute("UPDATE routes SET policy = $2 WHERE team_id = $1 AND is_default", team_id, policy)

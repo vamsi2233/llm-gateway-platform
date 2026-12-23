@@ -15,7 +15,7 @@ from eval_runner.evaluator import Evaluator
 from eval_runner.main import do_next_run
 from gateway.providers.catalog import load_catalog, load_quality_scores
 from refund_agent.policy import Order, decide
-from scripts import seed_evals
+from scripts import seed_evals, seed_refund_agent
 from scripts.seed_evals import CASES_FILE, DATASET, PROMPT, VARIABLES, VERSION_1, VERSION_2
 from shared.config import load_config
 from shared.prompts import find_variables
@@ -57,6 +57,7 @@ def with_evals(gateway):
             redis = connect_redis(REDIS_URL, timeout_seconds=None)
             async with asyncpg.create_pool(DATABASE_URL) as pool, httpx.AsyncClient(timeout=30) as client:
                 await seed_evals.seed(pool, redis, KEY)
+                await seed_refund_agent.seed(pool, redis, "tmt_refund-agent-in-tests")
                 await pool.execute("UPDATE models SET quality_score = 0.5")
                 return await work(pool, Evaluator(pool, client, gateway[0], KEY, 0, (0, 0)))
 
@@ -162,7 +163,13 @@ def test_an_unexpected_error_ends_the_run(with_evals, monkeypatch):
 
 @pytest.mark.parametrize(
     ("dataset", "prompt", "versions"),
-    [("nothing", PROMPT, [1]), (DATASET, "nothing", [1]), (DATASET, PROMPT, [1, 9]), (DATASET, PROMPT, [])],
+    [
+        ("nothing", PROMPT, [1]),
+        (DATASET, "nothing", [1]),
+        (DATASET, PROMPT, [1, 9]),
+        (DATASET, PROMPT, []),
+        (DATASET, "refund-agent", [1]),
+    ],
 )
 def test_wrong_names_start_nothing(with_evals, dataset, prompt, versions):
     async def work(pool, _):

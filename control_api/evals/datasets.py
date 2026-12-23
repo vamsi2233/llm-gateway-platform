@@ -13,3 +13,14 @@ async def save_dataset(pool: asyncpg.Pool, name: str, cases: list[tuple[dict, st
             "INSERT INTO test_cases (dataset_id, variables, expected) VALUES ($1, $2, $3)",
             [(dataset_id, json.dumps(variables), expected) for variables, expected in cases],
         )
+
+
+async def list_datasets(pool: asyncpg.Pool) -> list[dict]:
+    rows = await pool.fetch(
+        """
+        SELECT name, count(test_cases.id) AS cases
+        FROM datasets LEFT JOIN test_cases ON dataset_id = datasets.id
+        GROUP BY datasets.id ORDER BY name
+        """
+    )
+    return [dict(row) for row in rows]

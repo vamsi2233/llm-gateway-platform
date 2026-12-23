@@ -50,6 +50,8 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | --- | --- |
 | `POST /v1/chat/completions` | Chat completions, with streaming and tool calls |
 | `GET /agent` | The refund agent's chat page |
+| `GET /` | The dashboard, with a login |
+| `GET /prompts` | Prompt versions and evals, with a login |
 | `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
 | `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
 
@@ -93,6 +95,15 @@ curl -X POST http://localhost:8080/api/eval/team -d '{"rpm": 5, "budget_inr": 1,
 
 Every field is optional. Without them, a team gets 600 requests a minute and ₹25 a month.
 [Decision 47](docs/DECISIONS.md#47-limits-for-teams-made-by-the-test-hook) explains why.
+
+### Open the dashboard
+
+Open `http://localhost:8080` and log in with the password `tomato-admin`. To change it, set `ADMIN_PASSWORD` in `.env`.
+
+| Page | What it shows |
+| --- | --- |
+| Dashboard | p50 and p95 latency, error rate, spend by team, cache hit rate, and the latest traces. Click a trace to see every try |
+| Prompts and evals | All prompt versions. Save, compare and promote them |
 
 ### Talk to the refund agent
 
@@ -161,7 +172,7 @@ Two versions of the prompt `refund-decision` and 20 test cases are ready. This r
 docker compose exec gateway python -m scripts.evals
 ```
 
-It takes about three minutes, because the free providers limit the calls per minute. With the fake provider all calls fail, so use real models. To put the winner in production, promote it as above. No deploy is needed.
+The page `http://localhost:8080/prompts` does the same with a button. It takes about three minutes, because the free providers limit the calls per minute. With the fake provider all calls fail, so use real models. To put the winner in production, promote it as above. No deploy is needed.
 
 The test cases are in `config/evals/refund_decisions.json`.
 
@@ -191,9 +202,9 @@ uv run pytest
 | M1 | Gateway with streaming, tool calls and team keys | Works locally with real models |
 | M2 | Routing, fallback and circuit breaker | Works locally |
 | M3 | Budgets and rate limits | Works locally |
-| M4 | Semantic cache | Works locally. The hit rate is in the traces, but not on a dashboard yet |
+| M4 | Semantic cache | Works locally |
 | M5 | Guardrails | Works locally |
-| M6 | Prompt registry and evals | Works locally with fake models. A test with real models is next |
-| M7 | Traces and dashboard | Traces work locally. The dashboard is designed |
+| M6 | Prompt registry and evals | Works locally with real models |
+| M7 | Traces and dashboard | Works locally |
 | M8 | Refund agent | Works locally with fake models. A test with real models is next |
 | | Test hooks for the judges | Work locally |

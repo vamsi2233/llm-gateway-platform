@@ -67,6 +67,9 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [47](#47-limits-for-teams-made-by-the-test-hook) | Limits for teams made by the test hook | Proposed |
 | [48](#48-every-visitor-of-the-refund-agent-is-a-new-customer) | Every visitor of the refund agent is a new customer | Proposed |
 | [49](#49-failed-calls-do-not-lower-the-accuracy) | Failed calls do not lower the accuracy | Proposed |
+| [50](#50-one-admin-account-with-a-signed-cookie) | One admin account with a signed cookie | Proposed |
+| [51](#51-the-dashboard-counts-only-5xx-as-errors) | The dashboard counts only 5xx as errors | Proposed |
+| [52](#52-the-refund-agent-uses-the-best-model-first) | The refund agent uses the best model first | Proposed |
 
 ---
 
@@ -634,3 +637,33 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** count a failed call as a wrong answer. It is simpler, but a short outage would make a good prompt look bad.
 
 **What it costs:** one more column to look at. An accuracy is only worth trusting when "failed" is 0.
+
+### 50. One admin account with a signed cookie
+
+**Choice:** the password comes from the settings (`ADMIN_PASSWORD`). After the login, the browser gets a cookie with an end time and a signature. JavaScript cannot read it, and other websites cannot use it.
+
+**Why:** nothing has to be stored, any copy of the control API can check it, and a new password ends all sessions.
+
+**Other option:** a table with users, roles and sessions. A real company needs this, with single sign-on, so that each change has a name next to it.
+
+**What it costs:** everyone with the password can do everything. One stolen cookie works until it ends after 12 hours, or until the password changes.
+
+### 51. The dashboard counts only 5xx as errors
+
+**Choice:** the error rate is the share of calls that we could not answer. Calls refused by a limit or a guardrail (4xx) have their own column. Latency counts only real answers.
+
+**Why:** a team that hits its limit is not an outage. And refused calls take only a few milliseconds, so they would make the gateway look faster than it is.
+
+**Other option:** one number for everything that is not a 200. It is simpler, but nobody could tell an outage from a budget doing its job.
+
+**What it costs:** two numbers to read instead of one.
+
+### 52. The refund agent uses the best model first
+
+**Choice:** the refund agent's team has the `best` routing policy, not `cheapest`.
+
+**Why:** in our evals on 23 December, with the full rules in the prompt, Gemini 3.1 Flash-Lite decided 20 of 20 cases correctly and Nemotron 3.5 Lightning 12 of 20.
+
+**Other option:** the cheapest model. Our code would still stop wrong refunds, but the customer would get worse answers.
+
+**What it costs:** about 12 times more for each answer in that eval: ₹0.0057 instead of ₹0.0005.
