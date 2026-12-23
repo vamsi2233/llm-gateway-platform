@@ -81,13 +81,12 @@ def sse_event(data: dict) -> str:
 
 
 def info_headers(ctx: RequestContext) -> dict[str, str]:
-    headers = {"X-Request-Id": ctx.request_id, "X-Tomato-Cache": ctx.cache}
+    headers = {"X-Request-Id": ctx.request_id, "X-Tomato-Route": ctx.route.name, "X-Tomato-Cache": ctx.cache}
     if ctx.cache_hit:
         return headers  # no model was called
     return {
         **headers,
         "X-Tomato-Provider": ctx.model.provider.name,
         "X-Tomato-Model": ctx.model.name,
-        "X-Tomato-Route": ctx.route.name,
         "X-Tomato-Fallback": "true" if ctx.used_fallback else "false",
     }

@@ -16,7 +16,7 @@ def build_trace(ctx: RequestContext) -> Trace:
         created_at=ctx.received_at.isoformat(),
         team_id=ctx.team.id,
         api_key_id=ctx.team.api_key_id,
-        route_id=ctx.route.id if ctx.route else None,
+        route_id=ctx.route.id,
         requested_model=ctx.requested_model,
         conversation_id=ctx.conversation_id,
         model_id=ctx.model.id if ctx.model else None,

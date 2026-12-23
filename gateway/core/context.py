@@ -46,7 +46,6 @@ class RequestContext:
     side_calls: SideCalls = field(default_factory=SideCalls)
     question: Question | None = None  # empty if the cache must not be used
     cache_hit: CacheHit | None = None
-    route: Route | None = None
     calls: list[ModelCall] = field(default_factory=list)
     charges: list[Charge] = field(default_factory=list)
     answer: dict | None = None
@@ -62,6 +61,11 @@ class RequestContext:
     @property
     def requested_model(self) -> str:
         return self.body.get("model") or "auto"
+
+    @property
+    def route(self) -> Route:
+        """The 'model' in a request can be a route name, a real model name, or anything else, such as 'auto'."""
+        return self.team.find_route(self.requested_model)
 
     @property
     def is_stream(self) -> bool:

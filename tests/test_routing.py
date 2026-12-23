@@ -35,7 +35,7 @@ def order(models, policy="cheapest", stats=None, allowed=(), **body) -> list[int
     )
     team = Team(1, "team", 1, 60, routes)
     body = {"messages": [{"role": "user", "content": "hello"}], **body}
-    _, result = Router(ModelCatalog(models), stats or ModelStats()).order(team, body)
+    result = Router(ModelCatalog(models), stats or ModelStats()).order(team.find_route(body.get("model", "auto")), body)
     return [model.id for model in result]
 
 

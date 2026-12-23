@@ -5,7 +5,7 @@ from gateway.providers.base import Usage
 from gateway.providers.catalog import Model, ModelCatalog
 from gateway.routing.policies import BestQualityPolicy, CheapestPolicy, FastestPolicy
 from gateway.routing.stats import ModelStats
-from gateway.settings.team_settings import Route, Team
+from gateway.settings.team_settings import Route
 
 
 class Router:
@@ -18,10 +18,9 @@ class Router:
             "best": BestQualityPolicy(),
         }
 
-    def order(self, team: Team, body: dict) -> tuple[Route, list[Model]]:
-        """The 'model' in a request can be a route name, a real model name, or anything else, such as 'auto'."""
-        requested = body.get("model") or "auto"
-        route = team.find_route(requested)
+    def order(self, route: Route, body: dict) -> list[Model]:
+        """All models that can handle the request, in the order to try them."""
+        requested = body.get("model")
         models = [model for model in self._catalog.models if route.allows(model.id) and _can_handle(model, body)]
         if not models:
             raise GatewayError(503, "no_model_available", "no model can handle this request", "server_error")
@@ -31,18 +30,18 @@ class Router:
         models.sort(key=lambda model: self._policies[route.policy].score(model, body))
         # If the client named a real model, it goes first and the others are its backup.
         models.sort(key=lambda model: model.name != requested)
-        return route, alternate_providers(models)
+        return alternate_providers(models)
 
-    def estimate(self, team: Team, body: dict) -> tuple[Model, Usage]:
+    def estimate(self, route: Route, body: dict) -> tuple[Model, Usage]:
         """The model that would go first, and a guess of the tokens it will use."""
-        _, models = self.order(team, body)
-        return models[0], self._cheapest.expected_usage(models[0], body)
+        first = self.order(route, body)[0]
+        return first, self._cheapest.expected_usage(first, body)
 
-    def target(self, team: Team, body: dict) -> str:
+    def target(self, route: Route, body: dict) -> str:
         """The route, and the model if the client named a real one. Used to keep their cached answers apart."""
         requested = body.get("model")
         is_model = any(model.name == requested for model in self._catalog.models)
-        return f"{team.find_route(requested or 'auto').id}:{requested if is_model else ''}"
+        return f"{route.id}:{requested if is_model else ''}"
 
 
 def _can_handle(model: Model, body: dict) -> bool:
