@@ -1,0 +1,38 @@
+# Put the platform on a server
+
+The live site is one server that runs the same `docker-compose.yml` as your computer. `live.yml` adds what a public site needs: HTTPS, a restart after a reboot, and small log files.
+
+You need a server with 4 GB of memory and Ubuntu 24.04, and a domain name that points to its IP address. Ports 80 and 443 must be open to everyone. The commands below are for a server at AWS, where the user is called `ubuntu`.
+
+1. On the server, install Docker and get the code. Then log out and in again, so that you may use Docker without `sudo`:
+
+```
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker ubuntu
+git clone https://github.com/vamsi2233/llm-gateway-platform.git
+exit
+```
+
+2. On your computer, in the project folder, copy your `.env` with the provider keys to the server:
+
+```
+scp -i <key file> .env ubuntu@<server IP>:llm-gateway-platform/.env
+```
+
+3. On the server, add the live settings and start everything:
+
+```
+cd llm-gateway-platform
+sh deploy/live_env.sh <domain name>
+docker compose up -d --build
+```
+
+The script creates new passwords for the database and the dashboard, and new keys for the refund agent and the eval runner. It prints the dashboard password.
+
+| Later, to | Run on the server |
+| --- | --- |
+| Update the site | `git pull && docker compose up -d --build` |
+| See what is running | `docker compose ps -a` |
+| Read the logs | `docker compose logs gateway --tail 50` |
+
+Only ports 80 and 443 are public. Postgres, Redis and the services listen on the server itself only.

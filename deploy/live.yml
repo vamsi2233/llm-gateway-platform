@@ -1,0 +1,31 @@
+# What is different on the live site. The server's .env has COMPOSE_FILE=docker-compose.yml:deploy/live.yml,
+# so a plain "docker compose up -d --build" there reads both files.
+x-always-on: &always-on
+  restart: unless-stopped  # also after a crash or a reboot of the server
+  logging:
+    options:  # otherwise the logs fill the disk one day
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres: *always-on
+  redis: *always-on
+  gateway: *always-on
+  control-api: *always-on
+  refund-agent: *always-on
+  trace-writer: *always-on
+  eval-runner: *always-on
+
+  edge:
+    <<: *always-on
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data  # Caddy gets the HTTPS certificate by itself, and keeps it here
+
+  fake-provider:
+    profiles: [local-only]  # not started on the live site
+
+volumes:
+  caddy-data:

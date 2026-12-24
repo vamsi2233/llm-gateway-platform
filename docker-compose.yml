@@ -4,7 +4,7 @@ services:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: tomato
-      POSTGRES_PASSWORD: tomato   # local only; the live site uses its own password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tomato}
       POSTGRES_DB: tomato
     ports:
       - "127.0.0.1:5432:5432"
@@ -31,7 +31,7 @@ services:
     build: .
     command: python -m scripts.setup
     environment: &environment
-      DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
+      DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD:-tomato}@postgres:5432/tomato
       REDIS_URL: redis://redis:6379/0
       PLATFORM_DAILY_INR: ${PLATFORM_DAILY_INR:-}
       GATEWAY_URL: http://gateway:8000
@@ -84,6 +84,8 @@ services:
   # One address for everything, the same as on the live site: http://localhost:8080
   edge:
     image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

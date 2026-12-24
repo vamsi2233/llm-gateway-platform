@@ -70,6 +70,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [50](#50-one-admin-account-with-a-signed-cookie) | One admin account with a signed cookie | Proposed |
 | [51](#51-the-dashboard-counts-only-5xx-as-errors) | The dashboard counts only 5xx as errors | Proposed |
 | [52](#52-the-refund-agent-uses-the-best-model-first) | The refund agent uses the best model first | Proposed |
+| [53](#53-the-live-site-is-one-server) | The live site is one server | Accepted |
 
 ---
 
@@ -667,3 +668,13 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** the cheapest model. Our code would still stop wrong refunds, but the customer would get worse answers.
 
 **What it costs:** about 12 times more for each answer in that eval: ₹0.0057 instead of ₹0.0005.
+
+### 53. The live site is one server
+
+**Choice:** one AWS server with 2 CPUs and 4 GB of memory runs the same Docker Compose file as our computers. Caddy gets the HTTPS certificate.
+
+**Why:** we ship exactly what we tested, and one command starts or updates everything.
+
+**Other option:** a platform such as Railway. There is no server to look after, but each service must be set up there by hand.
+
+**What it costs:** if the server fails, everything is down until it restarts. An update also stops the gateway for some seconds. A company with 40 teams would run two or more gateways on different servers.

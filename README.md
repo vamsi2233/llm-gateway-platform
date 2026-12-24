@@ -186,6 +186,10 @@ The test cases are in `config/evals/refund_decisions.json`.
 docker compose exec gateway python -m scripts.check_models
 ```
 
+### Put it on a server
+
+[deploy/README.md](deploy/README.md) has the steps.
+
 ### Run the tests
 
 The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15. The first command downloads the small embedding model.

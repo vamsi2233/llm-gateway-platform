@@ -1,6 +1,6 @@
 # One address for the whole platform. LLM calls go to the gateway, the chat page to the refund agent, and everything else
-# to the control API.
-:8080 {
+# to the control API. With a domain name as the address, Caddy also gets an HTTPS certificate.
+{$SITE_ADDRESS::8080} {
 	handle /v1/* {
 		reverse_proxy {$GATEWAY_ADDRESS:gateway:8000} {
 			flush_interval -1 # pass every piece of a stream on at once
