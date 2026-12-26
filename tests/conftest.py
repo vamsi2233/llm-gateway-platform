@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 
 import asyncpg
+import httpx
 import pytest
 import uvicorn
 from openai import OpenAI
@@ -93,6 +94,26 @@ def clean_start():
     fake_provider.replies.clear()
     with Redis.from_url(REDIS_URL) as redis:
         redis.flushdb()
+
+
+@pytest.fixture(scope="session")
+def control_url(gateway):
+    """The address of a running control API. All tests share it, because one app can't run twice."""
+    from control_api.main import app
+
+    return start_server(app)
+
+
+@pytest.fixture
+def visitor(control_url):
+    with httpx.Client(base_url=control_url) as client:
+        yield client
+
+
+@pytest.fixture
+def admin(visitor):
+    assert visitor.post("/api/login", json={"password": "test-password"}).status_code == 200
+    return visitor
 
 
 @pytest.fixture

@@ -12,15 +12,15 @@ from openai import OpenAI
 from control_api.api.eval_hooks import BUDGET_INR_IF_NOT_SET
 from shared.keys import hash_key
 from tests import fake_provider
-from tests.conftest import DATABASE_URL, start_server
+from tests.conftest import DATABASE_URL
 from tests.test_chat import ask
 
 
 @pytest.fixture(scope="session")
-def control_api(gateway):
+def control_api(control_url):
     from control_api.main import app
 
-    return start_server(app), app
+    return control_url, app
 
 
 @pytest.fixture

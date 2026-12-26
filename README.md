@@ -59,6 +59,7 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | `POST /v1/chat/completions` | Chat completions, with streaming and tool calls |
 | `GET /agent` | The refund agent's chat page |
 | `GET /` | The dashboard, with a login |
+| `GET /teams` | Teams, their keys, budgets and policies, with a login |
 | `GET /prompts` | Prompt versions and evals, with a login |
 | `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
 | `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
@@ -236,7 +237,7 @@ No request failed. The target is met without the cache. The cache and blocked to
 | M7 | Traces and dashboard | Live |
 | M8 | Refund agent | Live |
 | | Test hooks for the judges | Live |
-| G1 | Admin UI for teams, keys, budgets and policies | Not built. Teams are made with a script or the test hook |
+| G1 | Admin UI for teams, keys, budgets and policies | Built, on the page `/teams` |
 | G2 | Load test | Done. The target is met without the cache, see [load test](#load-test) |
 | G3 | Shadow traffic | Not built |
 | Bonus | MCP server, A/B routing, Hindi private data | Not built |

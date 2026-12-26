@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teams · Tomato AI Platform</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Tomato AI Platform</h1>
+  <a href="/">Dashboard</a>
+  <a href="/teams" aria-current="page">Teams</a>
+  <a href="/prompts">Prompts and evals</a>
+  <a href="/agent">Refund agent</a>
+  <button id="logout">Log out</button>
+</header>
+<main>
+  <p id="error" class="error" role="alert"></p>
+  <section id="new-key" hidden>
+    <h2>The new API key</h2>
+    <p class="hint">Copy it now. We save only its hash, so nobody can see it again.</p>
+    <div class="row" style="align-items: center"><pre id="key" style="margin: 0"></pre><button id="copy" class="plain">Copy</button></div>
+  </section>
+  <section>
+    <h2>Teams</h2>
+    <p class="hint">Click a team to change it. The amounts used are for this month, India time.</p>
+    <div class="row">
+      <button id="create">New team</button>
+      <label class="check"><input type="checkbox" id="show-tests"> Show teams made by the test hook</label>
+    </div>
+    <div class="scroll"><table id="teams"></table></div>
+  </section>
+  <section id="editor" hidden>
+    <h2 id="title"></h2>
+    <p class="hint">Changes work at once, without a deploy.</p>
+    <form id="settings">
+      <div class="row">
+        <label id="name-field">Name <input id="name" maxlength="100"></label>
+        <label>Requests per minute, each key <input id="rpm" type="number" min="1" max="1000000" required></label>
+        <label>Which model goes first
+          <select id="policy">
+            <option value="cheapest">cheapest</option>
+            <option value="fastest">fastest</option>
+            <option value="best">best eval result</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>₹ per month <input id="monthly_inr" type="number" min="0" max="10000000" step="any" placeholder="no limit"></label>
+        <label>Tokens per month <input id="monthly_tokens" type="number" min="0" max="1000000000000" placeholder="no limit"></label>
+        <label>Blocked topics, with commas between <input id="blocked_topics" size="40" placeholder="none"></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="cache_enabled"> Reuse answers (cache)</label>
+        <label>How similar, from 0 to 1 <input id="cache_threshold" type="number" min="0" max="1" step="0.001" required></label>
+        <label>Reuse for, in seconds <input id="cache_ttl_seconds" type="number" min="1" max="2592000" required></label>
+        <label class="check"><input type="checkbox" id="cache_check"> A small model must agree too</label>
+      </div>
+      <button>Save</button>
+      <button type="button" class="plain" id="close">Close</button>
+    </form>
+    <div id="keys">
+      <h2>Keys</h2>
+      <p class="hint" id="keys-hint"></p>
+      <div id="key-list"></div>
+      <button id="add-key" class="plain">Make another key</button>
+    </div>
+  </section>
+</main>
+<script type="module">
+  import { add, api, find, rupees, showTable, time } from "/static/common.js";
+
+  let teams = [];
+  let open = null; // the team in the form; null for a new one
+
+  const NEW_TEAM = {
+    policy: "cheapest", monthly_inr: null, monthly_tokens: null, blocked_topics: [],
+    cache_enabled: true, cache_threshold: 0.95, cache_ttl_seconds: 86400, cache_check: false, keys: [],
+  };
+  const ofLimit = (used, limit, show) => limit == null ? show(used) : `${show(used)} of ${show(limit)}`;
+  const count = value => value.toLocaleString("en-IN");
+
+  function showTeams() {
+    const shown = teams.filter(({ name }) => find("show-tests").checked || !name.startsWith("eval-") || name === "eval-runner");
+    showTable(find("teams"), [
+      ["Team", team => team.name],
+      ["Keys", team => team.keys.length, "number"],
+      ["Requests / min", team => team.keys[0]?.rpm, "number"],
+      ["Model first", team => team.policy],
+      ["₹ used", team => ofLimit(team.used_inr, team.monthly_inr, rupees), "number"],
+      ["Tokens used", team => ofLimit(team.used_tokens, team.monthly_tokens, count), "number"],
+      ["Blocked topics", team => team.blocked_topics.join(", ") || "none"],
+      ["Cache", team => team.cache_enabled ? `on, ${team.cache_threshold}` : "off"],
+    ], shown, team => { showEditor(team); find("editor").scrollIntoView({ behavior: "smooth" }); });
+  }
+
+  function showEditor(team) {
+    open = team;
+    const values = team ?? NEW_TEAM;
+    find("editor").hidden = false;
+    find("title").textContent = team ? team.name : "New team";
+    find("name-field").hidden = Boolean(team);
+    find("name").required = !team;
+    find("name").value = "";
+    find("rpm").value = values.keys[0]?.rpm ?? 60;
+    for (const field of ["policy", "monthly_inr", "monthly_tokens", "cache_threshold", "cache_ttl_seconds"]) {
+      find(field).value = values[field] ?? "";
+    }
+    find("blocked_topics").value = values.blocked_topics.join(", ");
+    find("cache_enabled").checked = values.cache_enabled;
+    find("cache_check").checked = values.cache_check;
+    find("keys").hidden = !team;
+    if (team) showKeys(team);
+  }
+
+  function showKeys(team) {
+    find("keys-hint").textContent = team.is_ours
+      ? "Our own program uses this key. It comes from the server's settings, so it can't be changed here. Each restart also sets which model goes first."
+      : "A key that is off never works again. To replace a key, make the new one first.";
+    find("add-key").hidden = team.is_ours;
+    find("key-list").replaceChildren();
+    for (const key of team.keys) {
+      const line = add(find("key-list"), "div", "", "row");
+      line.style.alignItems = "center";
+      add(line, "code", `${key.key_prefix}…`);
+      add(line, "span", `made ${time(key.created_at)}`, "hint").style.margin = "0";
+      if (!team.is_ours) {
+        add(line, "button", "Switch off", "plain").onclick = () => {
+          if (confirm(`Switch off ${key.key_prefix}… of ${team.name}? Programs that use it stop working.`)) {
+            act(() => api(`/api/admin/teams/${team.id}/keys/${key.id}/revoke`, {}));
+          }
+        };
+      }
+    }
+  }
+
+  function readForm() {
+    const numberOrNull = id => find(id).value === "" ? null : Number(find(id).value);
+    return {
+      rpm: Number(find("rpm").value),
+      policy: find("policy").value,
+      monthly_inr: numberOrNull("monthly_inr"),
+      monthly_tokens: numberOrNull("monthly_tokens"),
+      blocked_topics: find("blocked_topics").value.split(",").map(topic => topic.trim()).filter(Boolean),
+      cache_enabled: find("cache_enabled").checked,
+      cache_threshold: Number(find("cache_threshold").value),
+      cache_ttl_seconds: Number(find("cache_ttl_seconds").value),
+      cache_check: find("cache_check").checked,
+    };
+  }
+
+  function showNewKey(key) {
+    find("key").textContent = key;
+    find("new-key").hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  async function load() {
+    ({ teams } = await api("/api/admin/teams"));
+    showTeams();
+    if (open) showEditor(teams.find(({ id }) => id === open.id));
+  }
+
+  // Do something, then show what changed. If it fails, say why.
+  async function act(action) {
+    try {
+      await action();
+      await load();
+      find("error").textContent = "";
+    } catch (error) {
+      find("error").textContent = `That did not work: ${error.message}`;
+      window.scrollTo(0, 0);
+    }
+  }
+
+  find("show-tests").onchange = showTeams;
+  find("create").onclick = () => { showEditor(null); find("name").focus(); };
+  find("close").onclick = () => { find("editor").hidden = true; open = null; };
+  find("add-key").onclick = () => act(async () => showNewKey((await api(`/api/admin/teams/${open.id}/keys`, {})).api_key));
+  find("copy").onclick = () => navigator.clipboard.writeText(find("key").textContent);
+  find("settings").onsubmit = event => {
+    event.preventDefault();
+    act(async () => {
+      if (open) return api(`/api/admin/teams/${open.id}`, readForm());
+      const { api_key } = await api("/api/admin/teams", { name: find("name").value, ...readForm() });
+      find("editor").hidden = true;
+      showNewKey(api_key);
+    });
+  };
+
+  act(async () => {});
+</script>
+</body>
+</html>

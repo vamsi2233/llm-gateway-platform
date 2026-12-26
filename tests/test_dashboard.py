@@ -6,31 +6,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import asyncpg
-import httpx
 import pytest
 
 from control_api.auth.sessions import Sessions
-from tests.conftest import DATABASE_URL, start_server
+from tests.conftest import DATABASE_URL
 from tests.test_chat import ask
-
-
-@pytest.fixture(scope="session")
-def url(gateway):
-    from control_api.main import app
-
-    return start_server(app)
-
-
-@pytest.fixture
-def visitor(url):
-    with httpx.Client(base_url=url) as client:
-        yield client
-
-
-@pytest.fixture
-def admin(visitor):
-    assert visitor.post("/api/login", json={"password": "test-password"}).status_code == 200
-    return visitor
 
 
 def run_sql(work):
@@ -60,14 +40,17 @@ def test_without_a_password_nobody_can_log_in():
 
 
 def test_everything_needs_a_login(visitor):
-    for page in ("/", "/prompts"):
+    for page in ("/", "/prompts", "/teams"):
         response = visitor.get(page)
         assert (response.status_code, response.headers["location"]) == (303, "/login")
     paths = visitor.get("/openapi.json").json()["paths"]
     admin_paths = [(path, method) for path, methods in paths.items() for method in methods if "/admin/" in path]
-    assert len(admin_paths) == 8
+    assert len(admin_paths) == 13
     for path, method in admin_paths:
-        assert visitor.request(method, path.format(request_id=uuid.uuid4(), run_id=1)).status_code == 401
+        assert (
+            visitor.request(method, path.format(request_id=uuid.uuid4(), run_id=1, team_id=1, key_id=1)).status_code
+            == 401
+        )
     assert visitor.post("/api/login", json={"password": "wrong"}).status_code == 401
     assert visitor.get("/login").status_code == visitor.get("/static/common.js").status_code == 200
 

@@ -225,13 +225,11 @@ async def save_traces():
     await redis.aclose()
 
 
-def test_traces_of_the_conversation(customer):
+def test_traces_of_the_conversation(customer, control_url):
     """All calls of one chat are found by its ID, and the answer never contains text."""
-    from control_api.main import app
-
     customer.say("x", call("get_order", customer.cheap), "secret answer")
     asyncio.run(save_traces())
-    with httpx.Client(base_url=start_server(app)) as control:
+    with httpx.Client(base_url=control_url) as control:
         response = control.get(f"/api/conversations/{customer.id}/calls")
         assert [(c["status_code"], c["provider"], c["route"], c["fallback"]) for c in response.json()["calls"]] == [
             (200, "fake", "default", False)

@@ -72,6 +72,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [52](#52-the-refund-agent-uses-the-best-model-first) | The refund agent uses the best model first | Proposed |
 | [53](#53-the-live-site-is-one-server) | The live site is one server | Accepted |
 | [56](#56-a-paid-provider-only-as-the-last-backup) | A paid provider, only as the last backup | Accepted |
+| [57](#57-one-page-to-manage-teams) | One page to manage teams | Proposed |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -733,3 +734,20 @@ We test the same question pairs with the check on and off, then choose the defau
 - Free providers only. It costs nothing, but a busy minute ends in errors.
 
 **What it costs:** about ₹0.02 for a short answer from Modal. The daily limit for the whole platform, `PLATFORM_DAILY_INR`, also stops this spending.
+
+### 57. One page to manage teams
+
+**Choice:** the page `/teams` creates teams and changes their limits, policy, blocked topics and cache. It also makes keys and switches them off. A new key is shown once.
+
+**Why:** before, only a script on the server could do this. The page saves to the same tables, and then tells the gateway to load its settings again, so a change works at once.
+
+**Details**
+- The keys of our own programs, the refund agent and the eval runner, can't be changed on the page. Without its key, the program would stop.
+- A key that is switched off stays in the database, because old traces point to it.
+- A team can't be deleted, for the same reason. Switch off its keys instead.
+
+**Other options**
+- Only the script. Then every change needs somebody with access to the server.
+- A login for each team, so that teams manage themselves. This is better for 40 teams, but it needs users and roles.
+
+**What it costs:** everybody with the admin password can change every team.

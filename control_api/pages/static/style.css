@@ -1,4 +1,4 @@
-/* Shared by the dashboard, the prompts page and the login page. */
+/* Shared by all admin pages. */
 :root {
   --page: #faf6f3; --card: #ffffff; --line: #e8ddd6; --text: #2b2320; --quiet: #6b5d55; --brand: #c8321f;
   --p50: #257de0; --p95: #f47230; /* two colors that color-blind people can tell apart */
@@ -17,11 +17,13 @@ section { min-width: 0; margin-bottom: 16px; padding: 16px; background: var(--ca
 .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
 .hint { margin: 0 0 10px; color: var(--quiet); font-size: 13px; }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
-label { font-size: 13px; color: var(--quiet); }
-label > :is(select, input, textarea) { display: block; margin-top: 2px; }
-select, input, textarea { padding: 7px 10px; font: 15px/1.4 system-ui, sans-serif; color: var(--text); background: white; border: 1px solid #b9a89e; border-radius: 6px; }
+label { max-width: 100%; font-size: 13px; color: var(--quiet); }
+label.check { display: flex; align-items: center; gap: 6px; padding: 8px 0; }
+label:not(.check) > :is(select, input, textarea) { display: block; margin-top: 2px; }
+select, input, textarea { max-width: 100%; padding: 7px 10px; font: 15px/1.4 system-ui, sans-serif; color: var(--text); background: white; border: 1px solid #b9a89e; border-radius: 6px; }
 textarea { width: 100%; min-height: 160px; font: 13px/1.5 ui-monospace, monospace; }
 main button { padding: 7px 14px; font: inherit; color: white; background: var(--brand); border: 1px solid var(--brand); border-radius: 6px; cursor: pointer; }
+form + div { margin-top: 24px; }
 main button.plain { color: var(--text); background: white; border-color: #b9a89e; }
 main button.plain[aria-pressed="true"] { color: white; background: var(--text); border-color: var(--text); }
 main button:disabled { opacity: .5; cursor: default; }
