@@ -15,6 +15,7 @@ If the request has tools, it asks for the first tool once, then answers with the
 
 import asyncio
 import json
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -23,6 +24,9 @@ app = FastAPI()
 received: list[dict] = []  # every request, so tests can check what the gateway sent
 broken: dict[str, str] = {}  # provider name -> one of the texts above, to make only that provider fail
 replies: list[str] = []
+# For the load test: a real model needs time to start, and then writes word by word.
+FIRST_WORD_SECONDS = float(os.environ.get("FAKE_FIRST_WORD_SECONDS", "0"))
+NEXT_WORD_SECONDS = float(os.environ.get("FAKE_NEXT_WORD_SECONDS", "0"))
 open_streams = 0  # so tests can check that the gateway hangs up
 
 
@@ -68,6 +72,7 @@ async def stream(model: str, message: dict, finish: str, usage: dict):
     global open_streams
     open_streams += 1
     try:
+        await asyncio.sleep(FIRST_WORD_SECONDS)
         yield ": this comment only keeps the connection open\n\n"
         yield event(model, {"role": "assistant", "content": ""})
         if message.get("tool_calls"):
@@ -80,6 +85,7 @@ async def stream(model: str, message: dict, finish: str, usage: dict):
         else:
             words = message["content"].split(" ")
             for number, word in enumerate(words):
+                await asyncio.sleep(NEXT_WORD_SECONDS)
                 yield event(model, {"content": word if number == 0 else " " + word})
             if message["content"] == "cut off":
                 return

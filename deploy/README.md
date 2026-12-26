@@ -36,3 +36,21 @@ The script creates new passwords for the database and the dashboard, and new key
 | Read the logs | `docker compose logs gateway --tail 50` |
 
 Only ports 80 and 443 are public. Postgres, Redis and the services listen on the server itself only.
+
+## Load test
+
+This starts a second, temporary copy of the gateway on the same server, with its own database and the fake provider. It has no public address, uses none of the real providers' limits, and leaves the live site and its data alone. The copy shares the server's CPUs with the live site, so the times are realistic.
+
+```
+docker compose -p loadtest -f docker-compose.yml -f deploy/load-test.yml run --build --rm load-test
+docker compose -p loadtest -f docker-compose.yml -f deploy/load-test.yml down -v
+```
+
+The first command takes about three minutes after the build. The second one removes the copy and its test data. `-p loadtest` is what keeps it apart from the live site, so do not leave it out.
+
+| Load | What it does |
+| --- | --- |
+| `steady` | 50 people read a streamed answer and then ask the next question, for 20 seconds |
+| `bursts` | The worst case: 50 questions in the same instant, five times |
+
+"Added" is the gateway's own time from the traces, without the waiting for the provider and the client.

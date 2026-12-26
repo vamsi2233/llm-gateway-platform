@@ -1,0 +1,29 @@
+# A temporary copy of the gateway for the load test, with its own database and the fake provider.
+# It has no public address, and the live site next to it is not touched. deploy/README.md has the commands.
+x-fake: &fake
+  environment:
+    PROVIDERS_FILE: config/providers.fake.json
+    PLATFORM_DAILY_INR: "100000"
+
+services:
+  setup: *fake
+  gateway:
+    <<: *fake
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  fake-provider:
+    environment:
+      FAKE_FIRST_WORD_SECONDS: "0.8"
+      FAKE_NEXT_WORD_SECONDS: "0.2"
+
+  load-test:
+    build: .
+    command: python -m scripts.load_test
+    environment:
+      DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD:-tomato}@postgres:5432/tomato
+      GATEWAY_URL: http://gateway:8000
+      PROVIDERS_FILE: config/providers.fake.json
+    depends_on: [gateway, trace-writer, fake-provider]
