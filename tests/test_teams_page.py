@@ -6,8 +6,7 @@ import uuid
 import httpx
 import pytest
 
-from tests.conftest import REDIS_URL
-from tests.test_dashboard import run_sql
+from tests.conftest import REDIS_URL, run_sql
 
 
 @pytest.fixture

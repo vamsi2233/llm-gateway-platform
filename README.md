@@ -61,6 +61,7 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | `GET /` | The dashboard, with a login |
 | `GET /teams` | Teams, their keys, budgets and policies, with a login |
 | `GET /prompts` | Prompt versions and evals, with a login |
+| `POST /mcp` | The MCP server for AI tools, with the admin password |
 | `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
 | `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
 
@@ -185,6 +186,30 @@ The page `http://localhost:8080/prompts` does the same with a button. It takes a
 
 The test cases are in `config/evals/refund_decisions.json`.
 
+### Ask an AI tool about the platform
+
+The platform is also an MCP server, so an AI tool can answer questions such as "which team spent the most yesterday?". It needs the admin password. To add it to Claude Code:
+
+```
+claude mcp add --transport http tomato https://tomato-gateway.duckdns.org/mcp --header "Authorization: Bearer <admin password>"
+```
+
+Any other MCP client that can send a header works too. Without an AI tool, `curl` shows what a tool returns:
+
+```
+curl https://tomato-gateway.duckdns.org/mcp -H "Authorization: Bearer <admin password>" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_spend_by_team", "arguments": {"period": "yesterday"}}}'
+```
+
+| Tool | Answers |
+| --- | --- |
+| `get_spend_by_team` | Who spent how much today, yesterday, in the last 7 days or this month |
+| `get_budgets` | Which teams are close to the end of their budget |
+| `get_health` | Latency, error rate and cache hit rate |
+| `get_failed_calls` | The latest calls without an answer, and why |
+| `get_latest_eval` | Which prompt version and model gave the best results |
+
+All tools only read. None of them returns the text of a request or an answer.
+
 ### Use real models
 
 1. Copy `.env.example` to `.env`, set `PROVIDERS_FILE=config/providers.json`, and fill in the provider's address and key.
@@ -237,10 +262,11 @@ No request failed. The target is met without the cache. The cache and blocked to
 | M7 | Traces and dashboard | Live |
 | M8 | Refund agent | Live |
 | | Test hooks for the judges | Live |
-| G1 | Admin UI for teams, keys, budgets and policies | Built, on the page `/teams` |
+| G1 | Admin UI for teams, keys, budgets and policies | Live, on the page `/teams` |
 | G2 | Load test | Done. The target is met without the cache, see [load test](#load-test) |
 | G3 | Shadow traffic | Not built |
-| Bonus | MCP server, A/B routing, Hindi private data | Not built |
+| Bonus | MCP server | Built, on `/mcp` |
+| Bonus | A/B routing, Hindi private data | Not built |
 
 ## AI usage log
 

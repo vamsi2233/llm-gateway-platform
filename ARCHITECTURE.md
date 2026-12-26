@@ -42,7 +42,7 @@ The tags M1 to M8 show which requirement each part covers.
 | Service | Does | Never does |
 | --- | --- | --- |
 | **Gateway** | Handles every LLM call | Manages settings |
-| **Control API and UI** | Manages teams, keys, budgets, routes and prompts, and shows the dashboard | Handles LLM calls |
+| **Control API and UI** | Manages teams, keys, budgets, routes and prompts, shows the dashboard, and answers AI tools through MCP | Handles LLM calls |
 | **Trace writer** | Moves traces from Redis to Postgres in batches | Talks to users |
 | **Eval runner** | Runs test cases through the gateway and saves the scores | Calls providers directly |
 | **Refund agent** | Resolves refund requests using tools | Calls providers directly |

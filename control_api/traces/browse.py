@@ -27,6 +27,15 @@ async def list_latest(pool: asyncpg.Pool, range_name: str) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+async def list_failed(pool: asyncpg.Pool, range_name: str) -> list[dict]:
+    """The latest calls without an answer: refused by a limit or a guardrail (4xx), or failed (5xx)."""
+    since = datetime.now(UTC) - RANGES[range_name][0]
+    rows = await pool.fetch(
+        f"{TRACE} WHERE traces.created_at >= $1 AND status_code >= 400 ORDER BY traces.created_at DESC LIMIT 20", since
+    )
+    return [dict(row) for row in rows]
+
+
 async def find_trace(pool: asyncpg.Pool, request_id: UUID) -> dict | None:
     """One trace with every try and the text. Private data was replaced before the trace was saved."""
     row = await pool.fetchrow(f"{TRACE} WHERE traces.request_id = $1", request_id)

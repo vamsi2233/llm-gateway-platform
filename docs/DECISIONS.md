@@ -73,6 +73,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [53](#53-the-live-site-is-one-server) | The live site is one server | Accepted |
 | [56](#56-a-paid-provider-only-as-the-last-backup) | A paid provider, only as the last backup | Accepted |
 | [57](#57-one-page-to-manage-teams) | One page to manage teams | Proposed |
+| [58](#58-the-mcp-server-is-part-of-the-control-api) | The MCP server is part of the control API | Proposed |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -751,3 +752,21 @@ We test the same question pairs with the check on and off, then choose the defau
 - A login for each team, so that teams manage themselves. This is better for 40 teams, but it needs users and roles.
 
 **What it costs:** everybody with the admin password can change every team.
+
+### 58. The MCP server is part of the control API
+
+**Choice:** the control API also answers on `/mcp`. It offers five tools that only read: spend by team, budgets, health, failed calls and the latest eval. An AI tool sends the admin password with every request. We use the official Python library, `mcp`.
+
+**Why:** the tools use the same functions as the dashboard, so both always show the same numbers. LLM calls never pass through the control API, so the MCP server can't slow one down.
+
+**Details**
+- The AI chooses from fixed tools. It can't write its own SQL, so it can't read or change anything else.
+- The tools return no text of requests or answers. A customer's message could contain instructions for the AI, and it may be private.
+- Every request stands alone, so there are no sessions to store.
+
+**Other options**
+- A separate service. It would be cleaner, but it needs more memory on a small server, and a copy of the dashboard's SQL.
+- One tool that runs any SQL. It can answer more questions, but it is not safe.
+- OAuth, the login that MCP describes. AI tools that can't send a header, such as claude.ai in the browser, need it. It is a lot of code for one admin account.
+
+**What it costs:** one more library, and about 35 MB of memory.

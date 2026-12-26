@@ -1,24 +1,14 @@
 """The admin pages: login, the numbers on the dashboard, and managing prompts."""
 
-import asyncio
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import asyncpg
 import pytest
 
 from control_api.auth.sessions import Sessions
-from tests.conftest import DATABASE_URL
+from tests.conftest import run_sql
 from tests.test_chat import ask
-
-
-def run_sql(work):
-    async def run():
-        async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
-            return await work(pool)
-
-    return asyncio.run(run())
 
 
 def test_sessions(monkeypatch):

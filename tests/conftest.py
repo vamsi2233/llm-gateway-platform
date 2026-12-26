@@ -38,6 +38,14 @@ def start_server(app) -> str:
     raise RuntimeError("the server did not start")
 
 
+def run_sql(work):
+    async def run():
+        async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=1) as pool:
+            return await work(pool)
+
+    return asyncio.run(run())
+
+
 async def prepare_database(providers_file: str) -> str:
     from control_api.teams.create import CacheSettings, create_team
     from scripts.sync_providers import sync_providers

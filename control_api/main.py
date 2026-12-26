@@ -9,6 +9,8 @@ from control_api.api import dashboard, evals, login, teams
 from control_api.api.conversations import router as conversations_router
 from control_api.api.eval_hooks import router as eval_hooks_router
 from control_api.auth.sessions import Sessions
+from control_api.mcp.access import NeedsPassword
+from control_api.mcp.server import create_mcp_server, to_web_app
 from shared.config import load_config
 from shared.db import connect
 from shared.redis import connect_redis
@@ -20,7 +22,8 @@ async def lifespan(app: FastAPI):
     app.state.pool = await connect(app.state.config.database_url)
     app.state.redis = connect_redis(app.state.config.redis_url)
     app.state.sessions = Sessions(app.state.config.admin_password)
-    yield
+    async with mcp_server.session_manager.run():
+        yield
     await app.state.redis.aclose()
     await app.state.pool.close()
 
@@ -33,6 +36,9 @@ for feature in (dashboard, evals, teams):
     app.include_router(feature.pages)
     app.include_router(feature.router)  # needs a login
 app.mount("/static", StaticFiles(directory=login.PAGES / "static"))
+
+mcp_server = create_mcp_server(app)
+app.add_route("/mcp", NeedsPassword(to_web_app(mcp_server)))
 
 
 @app.get("/healthz")
