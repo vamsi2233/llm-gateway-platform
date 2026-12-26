@@ -52,7 +52,9 @@ services:
   gateway:
     build: .
     stop_grace_period: 40s  # time to finish open streams
-    environment: *environment
+    environment:
+      <<: *environment
+      WEB_CONCURRENCY: ${GATEWAY_WORKERS:-1}  # uvicorn starts this many copies of the gateway
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
