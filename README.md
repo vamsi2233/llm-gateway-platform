@@ -269,8 +269,8 @@ No request failed. The target is met without the cache. The cache and blocked to
 | | Test hooks for the judges | Live |
 | G1 | Admin UI for teams, keys, budgets and policies | Live, on the page `/teams` |
 | G2 | Load test | Done. The target is met without the cache, see [load test](#load-test) |
-| G3 | Shadow traffic to a candidate model, with a comparison report | Built, on the page `/shadow` |
-| Bonus | MCP server | Built, on `/mcp` |
+| G3 | Shadow traffic to a candidate model, with a comparison report | Live, on the page `/shadow` |
+| Bonus | MCP server | Live, on `/mcp` |
 | Bonus | A/B routing, Hindi private data | Not built |
 
 ## AI usage log

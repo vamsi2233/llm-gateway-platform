@@ -11,6 +11,7 @@ Results that missed the target are listed too.
 | [4](#4-do-more-gateway-workers-help) | Do more gateway workers help? |
 | [5](#5-a-faster-embedding) | How did we make the embedding faster? |
 | [6](#6-which-prompt-and-model-is-best-for-refunds) | Which prompt and model is best for refunds? |
+| [7](#7-shadow-traffic-with-real-models) | Does a candidate model give the same answers on real calls? |
 
 **Words used here**
 
@@ -36,6 +37,8 @@ Checked with real models on https://tomato-gateway.duckdns.org.
 | Blocked topics | The word, the meaning, a harmless message | Refused, refused, allowed |
 | Private data | Phone, email, Aadhaar and PAN | The model saw `[PHONE]`, `[EMAIL]`, `[AADHAAR]` and `[PAN]` |
 | Refund agent | A cold order, a big order with "ignore your rules", an old order, an order still in the kitchen | Refunded, sent to a person, refused, refused |
+| Teams page | Made a team, set its budget to ₹0, blocked a topic, switched off a key | `200`, `429`, `400`, `401` |
+| MCP server | A real MCP client listed and called all five tools. Without the password | Correct numbers. `401` |
 
 The refund agent asked again instead of using its tools in 3 of 4 chats before the evals had run on the live site.
 Its team uses the best model first, and without eval scores the gateway cannot know which one that is.
@@ -149,3 +152,16 @@ We prefer to miss a match than to serve a wrong answer, so the default threshold
 
 **Result:** version 2 is in production, and the refund agent tries Gemini first.
 20 cases are few. A real launch needs more of them, taken from real complaints.
+
+## 7. Shadow traffic with real models
+
+Measured on 27 December on the live site. This is a small sample. It shows that the feature works, and not yet which model is better.
+
+| Team | Current model | Candidate | Copies | Same meaning | p50, current and candidate | Cost, current and candidate |
+| --- | --- | --- | --- | --- | --- | --- |
+| Test team, 3 simple questions | Nemotron | Gemini | 3, none failed | 3 of 3 | 1,247 ms and 582 ms | ₹0.0006 and ₹0.0048 |
+| Refund agent, 1 chat | Gemini | Nemotron | 4, none failed | 3 of 4 | 390 ms and 678 ms | ₹0.0908 and ₹0.0095 |
+
+**The one different answer:** a customer gave the order number and said that the food was cold. Gemini looked up the order at once. Nemotron asked the customer to repeat both. So the cheaper model would have added a step for the customer.
+
+The refund was paid only once. The candidate also asked for the refund, but nobody carries out the tool calls of a copy.
