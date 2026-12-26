@@ -22,7 +22,6 @@ class BlockedTopicGuardrail(Guardrail):
     def __init__(self, embedder: Embedder | None, yes_no: YesNoModel):
         self._embedder = embedder
         self._yes_no = yes_no
-        self._topic_embeddings = {}
 
     async def apply(self, team: Team, body: dict, side_calls: SideCalls) -> dict:
         messages = [text_of(message) for message in body["messages"] if message.get("role") == "user"]
@@ -46,11 +45,7 @@ class BlockedTopicGuardrail(Guardrail):
         if self._embedder is None:
             return topics[0], FAR_AWAY  # we cannot compare meanings, so let the small model decide
         embedding = await self._embedder.embed(message)
-        scores = {}
-        for topic in topics:
-            if topic not in self._topic_embeddings:
-                self._topic_embeddings[topic] = await self._embedder.embed(topic)
-            scores[topic] = similarity(embedding, self._topic_embeddings[topic])
+        scores = {topic: similarity(embedding, await self._embedder.embed(topic)) for topic in topics}
         closest = max(scores, key=scores.get)
         return closest, scores[closest]
 

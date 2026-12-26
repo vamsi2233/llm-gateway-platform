@@ -238,7 +238,7 @@ This is a summary. [docs/DECISIONS.md](docs/DECISIONS.md) explains every choice 
 | Budget check | Allow while any budget is left | Refuse any call that might go over | A small overspend by calls already running |
 | Full trace queue | Drop and count | Make requests wait | A few traces under extreme load |
 | Cache matching | Strict | Loose | A lower hit rate, in return for fewer wrong answers |
-| Embeddings | Small model inside the gateway | An embedding API | Gateway CPU, in return for no extra network call |
+| Embeddings | Small int8 model inside the gateway | An embedding API | Gateway CPU, in return for no extra network call |
 
 ## 13. When something fails
 

@@ -208,6 +208,8 @@ class GatewayService:
         return task
 
     def _save_in_cache(self, ctx: RequestContext, cost_inr: str) -> None:
+        if ctx.cache_hit and ctx.cache_hit.similar_entry_id:
+            self._in_background(self._cache.save_wording(ctx.question, ctx.cache_hit))
         if ctx.cache != "miss" or ctx.status_code != 200 or not can_be_saved(ctx.answer):
             return
         if clean(ctx.answer) == ctx.answer:  # a model can write a phone number too

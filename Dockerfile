@@ -8,10 +8,11 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
-# The embedding model, about 90 MB. Also in its own layer, so it is downloaded only once.
+# The embedding model, about 23 MB. Also in its own layer, so it is made only once.
+# The "onnx" library is needed only here, so it does not go into the image.
 ENV EMBEDDING_MODEL_FOLDER=/models/all-MiniLM-L6-v2
 COPY scripts/download_model.py /tmp/
-RUN python /tmp/download_model.py
+RUN uv run --frozen --no-dev --no-cache --with onnx==1.24.0 python /tmp/download_model.py
 
 # The app runs as a normal user, not root, and owns its files so that it can always read them.
 RUN useradd --create-home app

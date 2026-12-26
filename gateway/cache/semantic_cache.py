@@ -4,6 +4,8 @@
 2. The most similar questions, by embedding: use an answer if the similarity reaches the team's threshold
    and the details, such as numbers and names, are the same.
 3. Only if the team turned it on: a small model must also agree.
+
+After a match by meaning, the new wording is saved too. The next time, it is found in step 1.
 """
 
 import hashlib
@@ -42,6 +44,7 @@ class Question:
 class CacheHit:
     answer: dict
     saved_micro_inr: int  # what the original call cost
+    similar_entry_id: int | None = None  # set if the wording was different, so that we can save it too
 
 
 def read_question(body: dict, target: str) -> Question | None:
@@ -72,13 +75,13 @@ class SemanticCache:
     async def find(self, team: Team, question: Question, side_calls: SideCalls) -> CacheHit | None:
         """If anything goes wrong here, it counts as not found, and the model answers."""
         try:
-            entry = await self._find_same(team, question)
-            if entry is None:
-                entry = await self._find_similar(team, question, side_calls)
+            if entry := await self._find_same(team, question):
+                return _to_hit(entry)
+            if entry := await self._find_similar(team, question, side_calls):
+                return _to_hit(entry, similar_entry_id=entry["id"])
         except DATABASE_IS_DOWN as error:
             log.warning("cache lookup failed: %s", type(error).__name__)
-            return None
-        return entry and CacheHit(json.loads(entry["answer"]), int(entry["cost_inr"] * 1_000_000))
+        return None
 
     async def save(self, team: Team, question: Question, answer: dict, cost_inr: str) -> None:
         try:
@@ -98,6 +101,25 @@ class SemanticCache:
             )
         except (*DATABASE_IS_DOWN, asyncpg.DataError) as error:
             log.warning("an answer was not saved in the cache: %s", type(error).__name__)
+
+    async def save_wording(self, question: Question, hit: CacheHit) -> None:
+        """Save another wording of a question that we already have, with the same answer and expiry time.
+
+        It gets no embedding. Otherwise the next question could match this wording instead of the original one,
+        and each match could move a little further away from what the answer is about.
+        """
+        try:
+            await self._pool.execute(
+                """
+                INSERT INTO cache_entries (team_id, context_hash, question, answer, cost_inr, expires_at)
+                SELECT team_id, context_hash, $2, answer, cost_inr, expires_at FROM cache_entries WHERE id = $1
+                """,
+                hit.similar_entry_id,
+                question.text,
+                timeout=5,
+            )
+        except DATABASE_IS_DOWN as error:
+            log.warning("a new wording was not saved in the cache: %s", type(error).__name__)
 
     async def _find_same(self, team: Team, question: Question) -> asyncpg.Record | None:
         return await self._pool.fetchrow(
@@ -119,12 +141,13 @@ class SemanticCache:
         if question.embedding is None:
             return None
         # '<=>' is the distance between two meanings, so 1 minus the distance is the similarity.
+        # '(SELECT ...)' makes Postgres read the vector from its text once, and not again for every row.
         closest = await self._pool.fetch(
             """
-            SELECT id, question, answer, cost_inr, 1 - (embedding <=> $3::text::vector) AS similarity
+            SELECT id, question, answer, cost_inr, 1 - (embedding <=> (SELECT $3::text::vector)) AS similarity
             FROM cache_entries
             WHERE team_id = $1 AND context_hash = $2 AND expires_at > now() AND embedding IS NOT NULL
-            ORDER BY embedding <=> $3::text::vector
+            ORDER BY embedding <=> (SELECT $3::text::vector)
             LIMIT 5
             """,
             team.id,
@@ -144,21 +167,7 @@ class SemanticCache:
             "Do these two questions ask for exactly the same thing, so that one answer fits both?\n"
             f"1: {entry['question']}\n2: {question.text}"
         )
-        if not await self._yes_no.ask(asked, side_calls):
-            return False
-        # Remember this wording too, so that it is an exact match next time.
-        await self._pool.execute(
-            """
-            INSERT INTO cache_entries (team_id, context_hash, question, embedding, answer, cost_inr, expires_at)
-            SELECT team_id, context_hash, $2, $3::text::vector, answer, cost_inr, expires_at
-            FROM cache_entries WHERE id = $1
-            """,
-            entry["id"],
-            question.text,
-            _to_vector(question.embedding),
-            timeout=DATABASE_SECONDS,
-        )
-        return True
+        return bool(await self._yes_no.ask(asked, side_calls))
 
 
 def can_be_saved(answer: dict) -> bool:
@@ -170,6 +179,10 @@ def can_be_saved(answer: dict) -> bool:
         and not choice["message"].get("tool_calls")
         for choice in choices
     )
+
+
+def _to_hit(entry: asyncpg.Record, similar_entry_id: int | None = None) -> CacheHit:
+    return CacheHit(json.loads(entry["answer"]), int(entry["cost_inr"] * 1_000_000), similar_entry_id)
 
 
 def _to_vector(embedding: np.ndarray | None) -> str | None:

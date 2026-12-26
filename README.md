@@ -192,10 +192,10 @@ docker compose exec gateway python -m scripts.check_models
 
 ### Run the tests
 
-The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15. The first command downloads the small embedding model.
+The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15. The first command downloads the small embedding model and makes it faster.
 
 ```
-uv run python -m scripts.download_model
+uv run --with onnx==1.24.0 python -m scripts.download_model
 uv run pytest
 ```
 

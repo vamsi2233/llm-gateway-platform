@@ -33,6 +33,14 @@ def query(sql, *values):
     return asyncio.run(run())
 
 
+def wait_for_wording(text):
+    """A new wording is saved in the background."""
+    deadline = time.time() + 2
+    while not query("SELECT count(*) FROM cache_entries WHERE question = $1", text):
+        assert time.time() < deadline
+        time.sleep(0.01)
+
+
 @pytest.fixture
 def cached(new_client):
     """Create a client whose team uses the cache. Calling it asks a question and returns the reply."""
@@ -161,9 +169,27 @@ def test_small_model_can_refuse_or_confirm_a_similar_question(cached, saved_trac
     fake_provider.replies[:] = ["yes"]
     state, _, headers = send("How could I cancel my order?")
     assert state == "hit" and saved_trace(headers["x-request-id"])[0]["check_inr"] > 0
+    wait_for_wording("How could I cancel my order?")
     calls = len(fake_provider.received)
     assert send("How could I cancel my order?")[0] == "hit"
     assert len(fake_provider.received) == calls  # the confirmed wording is now an exact match
+
+
+def test_new_wording_is_saved_for_exact_matches_only(cached, saved_trace):
+    send = cached(threshold=Decimal("0.80"))
+    send("How do I cancel my booking?")
+    assert send("How can I cancel a booking?")[0] == "hit"
+    wait_for_wording("How can I cancel a booking?")
+
+    find = "SELECT {} FROM cache_entries WHERE question = 'How can I cancel a booking?'"
+    assert query(find.format("embedding IS NULL"))  # so nothing can match it by meaning
+    original = "(SELECT expires_at FROM cache_entries WHERE question = 'How do I cancel my booking?')"
+    assert query(find.format(f"expires_at = {original}"))
+
+    state, answer, headers = send("How can I cancel a booking?")
+    assert state == "hit" and answer.choices[0].message.content == "How do I cancel my booking?"
+    assert saved_trace(headers["x-request-id"])[0]["saved_inr"] > 0
+    assert query(find.format("count(*)")) == 1  # an exact match is not saved again
 
 
 def test_only_complete_answers_are_saved():
@@ -213,6 +239,16 @@ def test_no_vector_for_a_request_that_waits_too_long():
 
     result, waited = asyncio.run(many())
     assert result is None and waited < 0.2
+
+
+def test_same_text_is_embedded_only_once():
+    embedder = Embedder(Path("models/all-MiniLM-L6-v2"))
+
+    async def twice():
+        return await embedder.embed("Where is\n my order?"), await embedder.embed("Where is my order?")
+
+    first, second = asyncio.run(twice())
+    assert first is second
 
 
 def test_question_keeps_the_user_name_out_of_the_context():

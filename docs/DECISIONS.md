@@ -71,6 +71,9 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [51](#51-the-dashboard-counts-only-5xx-as-errors) | The dashboard counts only 5xx as errors | Proposed |
 | [52](#52-the-refund-agent-uses-the-best-model-first) | The refund agent uses the best model first | Proposed |
 | [53](#53-the-live-site-is-one-server) | The live site is one server | Accepted |
+| **Speed** | | |
+| [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
+| [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
 
 ---
 
@@ -678,3 +681,41 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** a platform such as Railway. There is no server to look after, but each service must be set up there by hand.
 
 **What it costs:** if the server fails, everything is down until it restarts. An update also stops the gateway for some seconds. A company with 40 teams would run two or more gateways on different servers.
+
+### 54. A compressed embedding model
+
+**Choice:** the Docker build rounds the numbers of the embedding model from 4 bytes to 1 byte (int8). The gateway also remembers the last 1,000 embeddings, so a question that needs one for blocked topics and for the cache is embedded only once.
+
+**Why:** the embedding was more than half of the gateway's own time. On our test computer:
+
+| | Original | int8 |
+|---|---|---|
+| One embedding | 7.3 ms | 3.1 ms |
+| Size of the model | 90 MB | 23 MB |
+| Right matches at 0.90, of 20 | 11 | 12 |
+| Wrong matches at 0.90, of 20 | 0 | 0 |
+
+| Gateway's own time | Before | After |
+|---|---|---|
+| A new question | 14 ms | 9 ms |
+| A new question, team with blocked topics | 20 ms | 8 ms |
+| 50 questions within one second, p95 | 22 ms | 13 ms |
+| 50 questions in the same instant, p95 | 75 ms | 65 ms |
+
+**Other options**
+- A static model such as potion-base-8M. It is much faster, but understands sentences less well.
+- An embedding API. It adds a network trip, costs money, and sends the question to another company.
+
+**What it costs:** the build makes the model file, which takes some seconds more. Similarities change by up to 0.03, depending on the processor. On an older processor type we got 10 right matches instead of 12, and still no wrong ones.
+
+**Look again when:** many questions arrive in the same instant. They still wait for the embedding and for Postgres.
+
+### 55. Save a new wording after a match
+
+**Choice:** when a question matches a saved one by meaning, its wording is saved too, with the same answer and the same expiry time. It gets no embedding.
+
+**Why:** the same wording is then found by its exact text, which took 3 ms instead of 14 in our test. Without an embedding, a later question is always compared with the original question, so matches cannot drift away from it step by step.
+
+**Other option:** save nothing. Popular wordings are then compared by meaning again and again.
+
+**What it costs:** one more row for each new wording. If a team raises its threshold, wordings that were already saved stay until they expire.
