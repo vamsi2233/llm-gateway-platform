@@ -1,4 +1,4 @@
-"""Waits for eval runs in the database and does them one by one.
+"""Waits for eval runs in the database and does them one by one. In between, it copies shadow traffic.
 
 Start it with: python -m eval_runner.main
 """
@@ -10,12 +10,14 @@ import asyncpg
 import httpx
 
 from eval_runner.evaluator import Evaluator
+from eval_runner.shadow import ShadowRunner
 from shared.config import load_config
 from shared.db import DATABASE_IS_DOWN, connect
 
 log = logging.getLogger("eval_runner")
 
 LOOK_EVERY_SECONDS = 2
+AFTER_A_COPY_SECONDS = 10  # at most 6 copies per minute, so that real calls keep most of the free limits
 
 
 async def take_next_run(pool: asyncpg.Pool) -> int | None:
@@ -55,11 +57,13 @@ async def main() -> None:
     pool = await connect(config.database_url)
     async with httpx.AsyncClient(timeout=90) as client:
         evaluator = Evaluator(pool, client, config.gateway_url, config.eval_runner_key)
+        shadow = ShadowRunner(pool, client, config.gateway_url, config.eval_runner_key)
         log.info("eval runner started")
         while True:
             try:
                 if not await do_next_run(pool, evaluator):
-                    await asyncio.sleep(LOOK_EVERY_SECONDS)
+                    copied = await shadow.copy_next()
+                    await asyncio.sleep(AFTER_A_COPY_SECONDS if copied else LOOK_EVERY_SECONDS)
             except* DATABASE_IS_DOWN:
                 log.warning("the database is down, trying again")
                 await asyncio.sleep(LOOK_EVERY_SECONDS)

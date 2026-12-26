@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow traffic · Tomato AI Platform</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Tomato AI Platform</h1>
+  <a href="/">Dashboard</a>
+  <a href="/teams">Teams</a>
+  <a href="/prompts">Prompts and evals</a>
+  <a href="/shadow" aria-current="page">Shadow traffic</a>
+  <a href="/agent">Refund agent</a>
+  <button id="logout">Log out</button>
+</header>
+<main>
+  <p id="error" class="error" role="alert"></p>
+  <section>
+    <h2>Try a candidate model</h2>
+    <p class="hint">After a team's call is answered, a copy goes to the candidate. The user never waits for it and never sees it. At most 6 copies per minute, and our eval team pays for them.</p>
+    <form class="row" id="start">
+      <label>Team <select id="team" required></select></label>
+      <label>Candidate <select id="model" required></select></label>
+      <label>% of calls <input id="percent" type="number" min="1" max="100" value="10" required></label>
+      <button>Start</button>
+    </form>
+    <div id="settings"></div>
+  </section>
+  <section>
+    <h2>Report</h2>
+    <p class="hint">Time and cost count only the calls that both models answered. Not copied: cached answers, chaos tests, and calls that the candidate answered itself.</p>
+    <div class="scroll"><table id="report"></table></div>
+  </section>
+  <section>
+    <h2>Latest answers</h2>
+    <p class="hint">The model with the best eval result decides if two answers mean the same. It can be wrong, so check some yourself.</p>
+    <div id="pairs"></div>
+  </section>
+</main>
+<script type="module">
+  import { add, api, find, ms, percent, rupees, showTable, time } from "/static/common.js";
+
+  const verdict = ({ error, same_meaning }) =>
+    error ? "no answer" : same_meaning == null ? "not judged" : same_meaning ? "same meaning" : "different";
+
+  // Replaces the choices, but keeps the current one if it still exists.
+  function fillSelect(select, choices) {
+    const wanted = select.value;
+    select.replaceChildren();
+    choices.forEach(([value, title]) => { add(select, "option", title).value = value; });
+    if (choices.some(([value]) => value === wanted)) select.value = wanted;
+  }
+
+  function showSettings(settings) {
+    find("settings").replaceChildren();
+    if (!settings.length) add(find("settings"), "p", "Nothing is copied now.", "hint");
+    for (const { team, model, percent: share, started_at } of settings) {
+      const line = add(find("settings"), "div", "", "row");
+      line.style.alignItems = "center";
+      add(line, "span", "on", "live");
+      add(line, "span", `${share}% of ${team} also goes to ${model}, since ${time(started_at)}`);
+      add(line, "button", "Stop", "plain").onclick = () => act(() => api("/api/admin/shadow/stop", { team }));
+    }
+  }
+
+  function showPairs(pairs) {
+    find("pairs").replaceChildren();
+    if (!pairs.length) add(find("pairs"), "p", "No copies yet.", "hint");
+    for (const pair of pairs) {
+      const box = add(find("pairs"), "details");
+      add(box, "summary", `${verdict(pair)} · ${pair.team} · ${pair.question.slice(0, 90) || "(text was deleted after 7 days)"}`);
+      add(box, "p", `Question, ${time(pair.created_at)}`, "hint");
+      add(box, "pre", pair.question);
+      const columns = add(box, "div", "", "columns even");
+      for (const [title, text] of [
+        [`Current: ${pair.current}`, pair.current_answer],
+        [`Candidate: ${pair.candidate}`, pair.error ?? pair.candidate_answer],
+      ]) {
+        const column = add(columns, "div");
+        add(column, "p", title, "hint");
+        add(column, "pre", text || "–");
+      }
+    }
+  }
+
+  async function load() {
+    const { choices, settings, report, pairs } = await api("/api/admin/shadow");
+    fillSelect(find("team"), choices.teams.map(name => [name, name]));
+    fillSelect(find("model"), choices.models.map(({ name, backup_only }) => [name, backup_only ? `${name} (paid)` : name]));
+    showSettings(settings);
+    showTable(find("report"), [
+      ["Team", row => row.team],
+      ["Current model", row => row.current],
+      ["Candidate", row => row.candidate],
+      ["Copies", row => row.copies, "number"],
+      ["Failed", row => row.failed, "number"],
+      ["Same meaning", row => row.judged ? `${percent(row.same_rate)} of ${row.judged}` : null, "number"],
+      ["p50, current → candidate", row => `${ms(row.current_p50_ms) ?? "–"} → ${ms(row.candidate_p50_ms) ?? "–"}`, "number"],
+      ["p95", row => `${ms(row.current_p95_ms) ?? "–"} → ${ms(row.candidate_p95_ms) ?? "–"}`, "number"],
+      ["Cost", row => `${rupees(row.current_cost_inr)} → ${rupees(row.candidate_cost_inr)}`, "number"],
+    ], report);
+    showPairs(pairs);
+  }
+
+  // Do something, then show what changed. If it fails, say why.
+  async function act(action) {
+    try {
+      await action();
+      await load();
+      find("error").textContent = "";
+    } catch (error) {
+      find("error").textContent = `That did not work: ${error.message}`;
+      window.scrollTo(0, 0);
+    }
+  }
+
+  find("start").onsubmit = event => {
+    event.preventDefault();
+    act(() => api("/api/admin/shadow/start", {
+      team: find("team").value, model: find("model").value, percent: Number(find("percent").value),
+    }));
+  };
+
+  act(async () => {});
+</script>
+</body>
+</html>

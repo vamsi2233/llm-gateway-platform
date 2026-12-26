@@ -15,6 +15,9 @@ h2 { margin: 0 0 4px; font-size: 16px; }
 main { max-width: 1400px; margin: 0 auto; padding: 16px 24px; }
 section { min-width: 0; margin-bottom: 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+.columns.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+details { padding: 6px 0; border-top: 1px solid #eee4de; }
+summary { cursor: pointer; }
 .hint { margin: 0 0 10px; color: var(--quiet); font-size: 13px; }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
 label { max-width: 100%; font-size: 13px; color: var(--quiet); }
@@ -53,4 +56,4 @@ pre { max-height: 360px; margin: 4px 0 12px; padding: 12px; overflow: auto; font
 .error { color: #a8200f; }
 .live { padding: 1px 8px; color: #0b5c16; background: #dcf3df; border-radius: 10px; font-size: 12px; }
 dialog { width: min(900px, 92vw); max-height: 88vh; padding: 20px; border: 1px solid var(--line); border-radius: 10px; }
-@media (max-width: 800px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .chart { overflow-x: auto; } .chart svg { min-width: 640px; } .columns { grid-template-columns: minmax(0, 1fr); } main { padding: 12px; } header { padding: 12px; } }
+@media (max-width: 800px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .chart { overflow-x: auto; } .chart svg { min-width: 640px; } .columns, .columns.even { grid-template-columns: minmax(0, 1fr); } main { padding: 12px; } header { padding: 12px; } }

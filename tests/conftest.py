@@ -58,7 +58,8 @@ async def prepare_database(providers_file: str) -> str:
     await admin.close()
 
     async with asyncpg.create_pool(DATABASE_URL) as pool:
-        await pool.execute((ROOT / "db/schema.sql").read_text())
+        for file in ("schema.sql", "changes.sql"):
+            await pool.execute((ROOT / "db" / file).read_text())
         await sync_providers(pool, providers_file)
         return await create_team(pool, "test-team", cache=CacheSettings(enabled=False))
 

@@ -44,7 +44,7 @@ The tags M1 to M8 show which requirement each part covers.
 | **Gateway** | Handles every LLM call | Manages settings |
 | **Control API and UI** | Manages teams, keys, budgets, routes and prompts, shows the dashboard, and answers AI tools through MCP | Handles LLM calls |
 | **Trace writer** | Moves traces from Redis to Postgres in batches | Talks to users |
-| **Eval runner** | Runs test cases through the gateway and saves the scores | Calls providers directly |
+| **Eval runner** | Runs test cases through the gateway and saves the scores. Also copies shadow traffic to a candidate model | Calls providers directly |
 | **Refund agent** | Resolves refund requests using tools | Calls providers directly |
 
 **One public address:** Caddy sends `/v1/...` to the gateway and everything else to the control API. The settings are in `deploy/Caddyfile`.
@@ -206,6 +206,8 @@ erDiagram
     EVAL_RUN ||--o{ EVAL_RESULT : produces
     TEST_CASE ||--o{ EVAL_RESULT : "scored in"
     TRACE ||--o{ PROVIDER_ATTEMPT : includes
+    TEAM ||--o| SHADOW_SETTING : "may try a model"
+    TRACE ||--o| SHADOW_RESULT : "may be copied"
     ORDER ||--o| REFUND : "may have"
 ```
 
@@ -223,6 +225,7 @@ erDiagram
 | Eval Run, Eval Result | Accuracy, latency and cost for each version and model |
 | Cache Entry | Question, embedding, answer and expiry time |
 | Trace, Provider Attempt | One request, and each provider it tried |
+| Shadow Setting, Shadow Result | Which candidate model a team tries, and how each copied call compares |
 | Order, Refund | Mock data that belongs to the refund agent |
 
 ## 12. Trade-offs

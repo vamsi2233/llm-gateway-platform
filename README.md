@@ -61,6 +61,7 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | `GET /` | The dashboard, with a login |
 | `GET /teams` | Teams, their keys, budgets and policies, with a login |
 | `GET /prompts` | Prompt versions and evals, with a login |
+| `GET /shadow` | Shadow traffic and its report, with a login |
 | `POST /mcp` | The MCP server for AI tools, with the admin password |
 | `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
 | `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
@@ -172,7 +173,7 @@ docker compose exec gateway python -m scripts.prompt promote greeting 1
 
 Then send `{"model": "auto", "prompt": {"name": "greeting", "variables": {"name": "Asha"}}}`. With `messages`, the prompt becomes the system message. To roll back, promote an older version.
 
-After a change to `db/schema.sql`, run `docker compose down -v` first. This deletes the local data and creates the tables again.
+`db/schema.sql` creates the tables of a new database. Later changes go into `db/changes.sql`, which runs at every start and keeps the data.
 
 ### Compare two prompts
 
@@ -185,6 +186,10 @@ docker compose exec gateway python -m scripts.evals
 The page `http://localhost:8080/prompts` does the same with a button. It takes about three minutes, because the free providers limit the calls per minute. With the fake provider all calls fail, so use real models. To put the winner in production, promote it as above. No deploy is needed.
 
 The test cases are in `config/evals/refund_decisions.json`.
+
+### Try a candidate model with real calls
+
+Open `/shadow`, choose a team, a candidate model and a share of the calls, and press Start. The eval runner then repeats that share with the candidate, after the user already has an answer. The page compares the answers, the time and the cost. It is off until you start it.
 
 ### Ask an AI tool about the platform
 
@@ -264,7 +269,7 @@ No request failed. The target is met without the cache. The cache and blocked to
 | | Test hooks for the judges | Live |
 | G1 | Admin UI for teams, keys, budgets and policies | Live, on the page `/teams` |
 | G2 | Load test | Done. The target is met without the cache, see [load test](#load-test) |
-| G3 | Shadow traffic | Not built |
+| G3 | Shadow traffic to a candidate model, with a comparison report | Built, on the page `/shadow` |
 | Bonus | MCP server | Built, on `/mcp` |
 | Bonus | A/B routing, Hindi private data | Not built |
 

@@ -74,6 +74,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [56](#56-a-paid-provider-only-as-the-last-backup) | A paid provider, only as the last backup | Accepted |
 | [57](#57-one-page-to-manage-teams) | One page to manage teams | Proposed |
 | [58](#58-the-mcp-server-is-part-of-the-control-api) | The MCP server is part of the control API | Proposed |
+| [59](#59-shadow-traffic-starts-from-the-saved-traces) | Shadow traffic starts from the saved traces | Proposed |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -770,3 +771,21 @@ We test the same question pairs with the check on and off, then choose the defau
 - OAuth, the login that MCP describes. AI tools that can't send a header, such as claude.ai in the browser, need it. It is a lot of code for one admin account.
 
 **What it costs:** one more library, and about 35 MB of memory.
+
+### 59. Shadow traffic starts from the saved traces
+
+**Choice:** the eval runner looks for new traces of a team, repeats a share of these calls with a candidate model, and saves how the answers compare. The gateway has no code for it.
+
+**Why:** a copy that starts from a trace can't slow down or break the real call, because the user already has an answer. Private data was also replaced already.
+
+**Details**
+- It is off for every team until someone starts it on the page `/shadow`.
+- At most 6 copies are made per minute, and none while an eval runs. If there are more calls than that, the newest ones are copied.
+- The eval runner's own team pays for the copies, so they don't use up a team's budget. Its budget of ₹100 per month also limits the cost.
+- The model with the best eval result judges if two answers mean the same. It can be one of the two models that are compared, and it can be wrong. So the page also shows both answers.
+
+**Other options**
+- The gateway sends the copy itself. The copy is closer in time to the real call, but it adds work and risk to the most important service.
+- Compare the answers with embeddings. This is free, but "approved" and "not approved" look very similar to an embedding.
+
+**What it costs:** two more model calls for each copied call. Requests with more than 20,000 characters are not copied, because their saved text may be cut.
