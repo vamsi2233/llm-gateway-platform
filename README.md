@@ -2,7 +2,13 @@
 
 An internal AI platform for Tomato's 40 product teams. Every LLM call goes through one OpenAI-compatible gateway, which handles routing, fallback, budgets, caching, guardrails and tracing.
 
-> **Status:** the design is complete and the build is in progress. See [feature status](#feature-status).
+**Live link:** https://tomato-gateway.duckdns.org
+
+| Try | Where |
+| --- | --- |
+| The refund agent, without a login | [/agent](https://tomato-gateway.duckdns.org/agent) |
+| The dashboard, with a login | [/](https://tomato-gateway.duckdns.org) |
+| An API key for the gateway | `curl -X POST https://tomato-gateway.duckdns.org/api/eval/team -d '{}'` |
 
 ## The problem
 
@@ -31,6 +37,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for the request flow, data model, trade-
 
 Read [docs/DECISIONS.md](docs/DECISIONS.md) for every design choice, why we made it and what it costs.
 [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) lists what we want to improve later.
+
+Read [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) for what we measured.
 
 ## Tech stack
 
@@ -199,16 +207,48 @@ uv run --with onnx==1.24.0 python -m scripts.download_model
 uv run pytest
 ```
 
+## Load test
+
+50 streams at once on the live server (AWS t3.small, 2 CPUs), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. The target is under 50 ms.
+
+| Team | 50 people, one question after the other | 50 questions in the same instant |
+| --- | --- | --- |
+| No cache | **17 ms** | **33 ms** |
+| Cache | 51 ms | 142 ms |
+| Cache and blocked topics | 241 ms | 222 ms |
+
+No request failed. The target is met without the cache. The cache and blocked topics need an embedding for each new question, which is too much CPU work for this small server.
+
+[docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) has every experiment, and what we learned from it.
+
 ## Feature status
+
+"Live" means that we checked it on the live link with real models.
 
 | ID | Feature | Status |
 | --- | --- | --- |
-| M1 | Gateway with streaming, tool calls and team keys | Works locally with real models |
-| M2 | Routing, fallback and circuit breaker | Works locally |
-| M3 | Budgets and rate limits | Works locally |
-| M4 | Semantic cache | Works locally |
-| M5 | Guardrails | Works locally |
-| M6 | Prompt registry and evals | Works locally with real models |
-| M7 | Traces and dashboard | Works locally |
-| M8 | Refund agent | Works locally with fake models. A test with real models is next |
-| | Test hooks for the judges | Work locally |
+| M1 | Gateway with streaming, tool calls and team keys | Live |
+| M2 | Routing, retries, fallback and circuit breaker | Live |
+| M3 | Token and ₹ budgets, and requests per minute | Live |
+| M4 | Semantic cache | Live |
+| M5 | Private data, blocked topics and JSON checks | Live. The automatic JSON repair is checked by the tests only |
+| M6 | Prompt registry and evals | Live |
+| M7 | Traces and dashboard | Live |
+| M8 | Refund agent | Live |
+| | Test hooks for the judges | Live |
+| G1 | Admin UI for teams, keys, budgets and policies | Not built. Teams are made with a script or the test hook |
+| G2 | Load test | Done. The target is met without the cache, see [load test](#load-test) |
+| G3 | Shadow traffic | Not built |
+| Bonus | MCP server, A/B routing, Hindi private data | Not built |
+
+## AI usage log
+
+I used Claude Code, Anthropic's coding assistant, for the whole project.
+
+| Part | What the AI did | What I did |
+| --- | --- | --- |
+| Design | Proposed options with their trade-offs, and drew the diagrams | Chose between the options. [docs/DECISIONS.md](docs/DECISIONS.md) records every choice |
+| Code and tests | Wrote most of the code and the automatic tests | Decided what to build and in which order, and asked about the parts until I understood them |
+| Checks | Measured speed and explained failures | Ran the features by hand with real models, and reported what broke |
+| Live site | Wrote the server files and the steps | Set up the server, the domain name and the keys |
+| Documents | Wrote the README and the design documents | Reviewed them |

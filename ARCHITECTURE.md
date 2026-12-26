@@ -264,8 +264,8 @@ The brief gives 40 teams but no traffic. These figures assume 5,000 requests per
 | Peak requests per second | about 23 | about 230 |
 | Streams open at peak | about 70 | about 700 |
 
-The expected order, still to be confirmed by the load test:
+The expected order:
 
-1. **Embedding work in the gateway.** Run more gateway copies, or move embedding into its own service.
+1. **The gateway's CPU.** One gateway is one Python process, so requests that arrive in the same instant wait in line. Run more copies of it: they share limits and breakers in Redis. If embedding is still the largest part, move it into its own service.
 2. **Dashboard queries over traces.** Store per-minute totals, then move traces to ClickHouse.
 3. **Provider rate limits.** Add providers or buy higher limits.

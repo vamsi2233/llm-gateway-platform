@@ -2,7 +2,7 @@
 
 The live site is one server that runs the same `docker-compose.yml` as your computer. `live.yml` adds what a public site needs: HTTPS, a restart after a reboot, and small log files.
 
-You need a server with 4 GB of memory and Ubuntu 24.04, and a domain name that points to its IP address. Ports 80 and 443 must be open to everyone. The commands below are for a server at AWS, where the user is called `ubuntu`.
+You need a server with 2 CPUs, 2 GB of memory and Ubuntu, and a domain name that points to its IP address. Ports 80 and 443 must be open to everyone. The commands below are for a server at AWS, where the user is called `ubuntu`.
 
 1. On the server, install Docker and get the code. Then log out and in again, so that you may use Docker without `sudo`:
 
@@ -11,6 +11,13 @@ curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker ubuntu
 git clone https://github.com/vamsi2233/llm-gateway-platform.git
 exit
+```
+
+   With only 2 GB of memory, also add 2 GB of swap, so that the build does not run out of memory:
+
+```
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
 2. On your computer, in the project folder, copy your `.env` with the provider keys to the server:

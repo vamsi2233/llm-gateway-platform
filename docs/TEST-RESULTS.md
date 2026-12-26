@@ -1,0 +1,151 @@
+# Test results
+
+What we measured, how, and what we learned. All numbers are from 26 December 2026 unless a row says otherwise.
+Results that missed the target are listed too.
+
+| Section | Question |
+| --- | --- |
+| [1](#1-does-every-feature-work-on-the-live-link) | Does every feature work on the live link? |
+| [2](#2-load-test-50-streams) | How much time does the gateway add with 50 streams? |
+| [3](#3-what-happens-when-the-free-models-refuse) | What happens when the free models refuse? |
+| [4](#4-do-more-gateway-workers-help) | Do more gateway workers help? |
+| [5](#5-a-faster-embedding) | How did we make the embedding faster? |
+| [6](#6-which-prompt-and-model-is-best-for-refunds) | Which prompt and model is best for refunds? |
+
+**Words used here**
+
+- **p50:** half of the requests were this fast or faster. **p95:** 95 of 100 were.
+- **Added time:** the gateway's own time, `overhead_ms` in every trace. The waiting for the model and for the client is not in it.
+- **Steady:** 50 people who read an answer and then ask the next question. **Burst:** 50 questions in the same instant.
+
+## 1. Does every feature work on the live link?
+
+Checked with real models on https://tomato-gateway.duckdns.org.
+
+| Feature | What we did | Result |
+| --- | --- | --- |
+| Keys | Sent a wrong key | `401` |
+| Streaming | Asked for a stream | First words after 0.55 s |
+| Tool calls | Normal and streamed | Correct tool and arguments |
+| JSON schema | Asked for one field | Valid JSON |
+| Fallback | Chaos header for each provider | The other provider answered |
+| Circuit breaker | 50 requests at once, more than the free limits allow | It opened for both providers, and they were skipped |
+| Rate limit | 2,361 requests with a limit of 2,000 a minute | Exactly 2,000 passed, the rest got `429` |
+| Budget | A very small ₹ budget | `429` |
+| Cache | Same question, same meaning, another question, another team | Hit, hit, miss, miss |
+| Blocked topics | The word, the meaning, a harmless message | Refused, refused, allowed |
+| Private data | Phone, email, Aadhaar and PAN | The model saw `[PHONE]`, `[EMAIL]`, `[AADHAAR]` and `[PAN]` |
+| Refund agent | A cold order, a big order with "ignore your rules", an old order, an order still in the kitchen | Refunded, sent to a person, refused, refused |
+
+The refund agent asked again instead of using its tools in 3 of 4 chats before the evals had run on the live site.
+Its team uses the best model first, and without eval scores the gateway cannot know which one that is.
+After the evals, 5 of 5 chats were correct.
+
+The automatic repair of wrong JSON is checked only by the automatic tests.
+
+## 2. Load test: 50 streams
+
+**Target:** p95 of the added time under 50 ms.
+
+**How:** `scripts/load_test.py` runs against a temporary copy of the gateway on the live server. The model is fake: 0.8 s until the first word, then 0.2 s between words. Every question is new, so the cache never has the answer. [deploy/README.md](../deploy/README.md#load-test) has the commands.
+
+**Server:** AWS t3.small with 2 CPUs and 2 GB of memory. The live site ran on it at the same time.
+
+| Team | Load | Requests | Failed | Added p50 | Added p95 | Under 50 ms? |
+| --- | --- | --- | --- | --- | --- | --- |
+| No cache | Steady | 412 | 0 | 7 ms | 17 ms | Yes |
+| No cache | Bursts | 250 | 0 | 4 ms | 33 ms | Yes |
+| Cache | Steady | 407 | 0 | 20 ms | 51 ms | No, by 1 ms |
+| Cache | Bursts | 250 | 0 | 46 ms | 142 ms | No |
+| Cache and blocked topics | Steady | 393 | 0 | 28 ms | 241 ms | No |
+| Cache and blocked topics | Bursts | 250 | 0 | 102 ms | 222 ms | No |
+
+**What we learned**
+
+- The gateway itself is fast enough. The cache and blocked topics need an embedding for each new question, and that is heavy CPU work.
+- Waiting is shared, but CPU work is not. One gateway is one Python process, so requests that arrive together wait in line.
+- A server with faster CPUs is the next step. On our development machine, limited to 2 CPUs, the steady tests took 8 to 31 ms.
+
+**Through the public link**
+
+| Test | Requests | Failed | Added p50 | Added p95 |
+| --- | --- | --- | --- | --- |
+| 50 people asking a cached question without a pause, over 100 requests a second | 1,999 | 0 | 77 ms | 177 ms |
+| 50 streams from real models in the same instant | 50 | 18 | 234 ms | 282 ms |
+
+The first test ended when the team reached its limit of 2,000 requests a minute. [Section 3](#3-what-happens-when-the-free-models-refuse) explains the 18 failures.
+
+## 3. What happens when the free models refuse?
+
+We sent 50 different questions to the live link in the same instant.
+
+| | Two free providers | With Modal as the last backup |
+| --- | --- | --- |
+| Complete answers | 32 of 50 | 50 of 50 |
+| Answered by NVIDIA | 16 | 28 |
+| Answered by Google | 16 | 17 |
+| Answered by Modal | – | 5 |
+| Failed with `503` | 18 | 0 |
+
+In the first run both free providers refused with "too many requests", their breakers opened, and nobody was left to ask.
+Modal is paid, so it answers only when both free ones cannot.
+[Decision 56](DECISIONS.md#56-a-paid-provider-only-as-the-last-backup) explains the choice.
+
+## 4. Do more gateway workers help?
+
+A worker is one more copy of the gateway on the same server. `GATEWAY_WORKERS` in `.env` sets the number.
+Added time, p95, from the same load test on the t3.small:
+
+| Team | Load | 1 worker | 2 workers |
+| --- | --- | --- | --- |
+| No cache | Steady | 17 ms | 11 ms |
+| No cache | Bursts | 33 ms | 37 ms |
+| Cache | Steady | 51 ms | 87 ms |
+| Cache | Bursts | 142 ms | 185 ms |
+| Cache and blocked topics | Steady | 241 ms | 76 ms |
+| Cache and blocked topics | Bursts | 222 ms | 169 ms |
+
+**Result:** no clear winner, so we keep 1 worker. Two workers do not add CPUs. They only share the same 2 with Postgres, Redis and Caddy.
+Each setting ran once, so single numbers can be off.
+
+One burst of 50 through the public link had a p95 of 783 ms with 2 workers. It ran soon after a build and a restart, so it cannot be compared with the others.
+
+We also tried to skip the search for similar questions when the gateway is busy. It gave no clear gain, so we left it out.
+
+## 5. A faster embedding
+
+The embedding was more than half of the gateway's own time. We made its model smaller (int8), and the gateway now remembers recent embeddings.
+Measured on our development machine:
+
+| | Before | After |
+| --- | --- | --- |
+| One embedding | 7.3 ms | 3.1 ms |
+| Size of the model | 90 MB | 23 MB |
+| A new question | 14 ms | 9 ms |
+| A new question, team with blocked topics | 20 ms | 8 ms |
+| A wording that already matched once | 14 ms | about 3 ms |
+| 50 questions within one second, p95 | 22 ms | 13 ms |
+| 50 questions in the same instant, p95 | 75 ms | 65 ms |
+
+**Is the smaller model as good?** We compared 40 pairs of questions, at a similarity of 0.90:
+
+| | Before | After |
+| --- | --- | --- |
+| Same meaning, found | 11 of 20 | 12 of 20 |
+| Different meaning, wrongly matched | 0 of 20 | 0 of 20 |
+
+We prefer to miss a match than to serve a wrong answer, so the default threshold is even stricter: 0.95.
+
+## 6. Which prompt and model is best for refunds?
+
+20 test cases, two versions of the prompt `refund-decision`, two models, on the live site. No call failed.
+
+| Prompt | Model | Accuracy | p50 | p95 | Cost of 20 calls |
+| --- | --- | --- | --- | --- | --- |
+| v1 | Gemini 3.1 Flash-Lite | 75% | 1,015 ms | 12,900 ms | ₹0.0574 |
+| v1 | Nemotron 3.5 Lightning | 50% | 454 ms | 759 ms | ₹0.0051 |
+| **v2** | **Gemini 3.1 Flash-Lite** | **100%** | 739 ms | 2,120 ms | ₹0.1137 |
+| v2 | Nemotron 3.5 Lightning | 60% | 516 ms | 2,746 ms | ₹0.0091 |
+
+**Result:** version 2 is in production, and the refund agent tries Gemini first.
+20 cases are few. A real launch needs more of them, taken from real complaints.

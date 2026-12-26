@@ -18,3 +18,15 @@ model decides the rest. The code is in `gateway/guardrails/blocked_topics.py`.
 because the test hook `POST /api/eval/team` sends only names.
 
 **How to check it:** measure right and wrong refusals on the same messages before and after the change.
+
+## Improvement: less time in the gateway
+
+**Today:** on the small live server, the p95 is over 50 ms for teams that use the cache. [TEST-RESULTS.md](TEST-RESULTS.md#2-load-test-50-streams) has the numbers.
+
+| # | Improvement | Why |
+| --- | --- | --- |
+| 1 | A server with faster CPUs, such as c7i-flex.large | The embedding is maths that newer CPUs do much faster. No code changes |
+| 2 | More CPUs, with one gateway worker for each | Requests that arrive together no longer wait in one line |
+| 3 | Move the embedding into its own service | It can then grow without the gateway |
+
+**How to check it:** run the same load test again.

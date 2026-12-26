@@ -675,7 +675,7 @@ We test the same question pairs with the check on and off, then choose the defau
 
 ### 53. The live site is one server
 
-**Choice:** one AWS server with 2 CPUs and 4 GB of memory runs the same Docker Compose file as our computers. Caddy gets the HTTPS certificate.
+**Choice:** one AWS server (t3.small: 2 CPUs, 2 GB of memory, and 2 GB of swap) runs the same Docker Compose file as our computers. Caddy gets the HTTPS certificate.
 
 **Why:** we ship exactly what we tested, and one command starts or updates everything.
 
