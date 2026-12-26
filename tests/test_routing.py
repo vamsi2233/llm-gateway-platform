@@ -1,5 +1,7 @@
 """Which model goes first: policies, routes and what each model can do."""
 
+from dataclasses import replace
+
 import pytest
 
 from gateway.errors import GatewayError
@@ -99,6 +101,13 @@ def test_only_models_that_can_do_the_job():
     assert order([basic, CHEAP], response_format={"type": "json_schema"}) == [1]
     with pytest.raises(GatewayError):
         order([basic], tools=[{}])
+
+
+def test_a_backup_provider_goes_last_unless_the_client_names_its_model():
+    backup = replace(model(3, "c", output_price=1, quality=1), backup_only=True)  # the best and the cheapest
+    for policy in ("cheapest", "fastest", "best"):
+        assert order([backup, SMART, CHEAP], policy)[-1] == 3
+    assert order([backup, SMART, CHEAP], model="model-3") == [3, 1, 2]
 
 
 def test_second_choice_comes_from_another_provider():

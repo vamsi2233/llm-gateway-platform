@@ -28,6 +28,7 @@ class Router:
         # Sort by price first. The second sort keeps that order for models with equal scores.
         models.sort(key=lambda model: self._cheapest.score(model, body))
         models.sort(key=lambda model: self._policies[route.policy].score(model, body))
+        models.sort(key=lambda model: model.backup_only)  # last, whatever the policy says
         # If the client named a real model, it goes first and the others are its backup.
         models.sort(key=lambda model: model.name != requested)
         return alternate_providers(models)

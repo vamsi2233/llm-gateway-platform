@@ -40,7 +40,7 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) for every design choice, why we made
 | Permanent data | Postgres, with pgvector for the semantic cache |
 | Fast, temporary data | Redis, including Redis Streams for the trace queue |
 | Edge proxy | Caddy |
-| LLM providers | Google Gemini and NVIDIA. Modal is ready but switched off |
+| LLM providers | Google Gemini and NVIDIA, both free. Modal is paid and answers only if both fail |
 
 ## API
 

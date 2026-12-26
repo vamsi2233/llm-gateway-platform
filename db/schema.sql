@@ -9,7 +9,8 @@ CREATE TABLE providers (
     name        TEXT PRIMARY KEY,           -- the name used by the X-Tomato-Chaos header
     base_url    TEXT NOT NULL,
     api_key_env TEXT NOT NULL,              -- which environment variable holds the key, never the key itself
-    enabled     BOOLEAN NOT NULL DEFAULT TRUE
+    enabled     BOOLEAN NOT NULL DEFAULT TRUE,
+    backup_only BOOLEAN NOT NULL DEFAULT FALSE  -- used only after all the other providers failed
 );
 
 CREATE TABLE models (

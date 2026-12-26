@@ -91,6 +91,7 @@ The order follows three rules:
   - a real model name, which goes first, with the other models as its backup
   - anything else, such as `auto`, which uses the team's default route
 - The second model always comes from a different provider, so one outage cannot take out both.
+- A provider marked `backup_only` always goes last, whatever the policy says. Modal is one, because it is paid.
 - **Retry:** a `5xx` gets one more try after about 0.2 seconds. A timeout, connection error or `429` moves to the next model at once.
 - **Circuit breaker:** 5 failures in 30 seconds open it. After 20 seconds, one trial call goes through. Success closes it, and failure opens it again.
 - **If nothing works,** the gateway tries one provider that it skipped because its breaker is open, before returning an error.

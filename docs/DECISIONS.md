@@ -71,6 +71,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [51](#51-the-dashboard-counts-only-5xx-as-errors) | The dashboard counts only 5xx as errors | Proposed |
 | [52](#52-the-refund-agent-uses-the-best-model-first) | The refund agent uses the best model first | Proposed |
 | [53](#53-the-live-site-is-one-server) | The live site is one server | Accepted |
+| [56](#56-a-paid-provider-only-as-the-last-backup) | A paid provider, only as the last backup | Accepted |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -719,3 +720,16 @@ We test the same question pairs with the check on and off, then choose the defau
 **Other option:** save nothing. Popular wordings are then compared by meaning again and again.
 
 **What it costs:** one more row for each new wording. If a team raises its threshold, wordings that were already saved stay until they expire.
+
+### 56. A paid provider, only as the last backup
+
+**Choice:** Modal is switched on with `"backup_only": true` in `providers.json`. The router always puts it last, whatever the policy says. Only a client that asks for its model by name gets it first.
+
+**Why:** Google and NVIDIA are free, but both allow few calls per minute. When we sent 50 streams to the live site in the same instant, each of them answered 16 and then refused, so 18 streams failed with a `503`.
+
+**Other options**
+- Turn on billing for Google. Then every Google answer costs money, not only the ones that the free limits refuse.
+- More free keys. Google counts its limit per project and not per key, so a second key does not help.
+- Free providers only. It costs nothing, but a busy minute ends in errors.
+
+**What it costs:** about ₹0.02 for a short answer from Modal. The daily limit for the whole platform, `PLATFORM_DAILY_INR`, also stops this spending.

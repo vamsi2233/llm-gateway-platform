@@ -34,6 +34,7 @@ class Model:
     output_price: float
     quality_score: float  # from 0 to 1, set by our evals
     extra_body: dict = field(default_factory=dict)  # settings that only this model has, such as "do not think"
+    backup_only: bool = False  # its provider is used only after all the others failed
 
     def cost_micro_inr(self, usage: Usage) -> int:
         """In millionths of a rupee. The prices are for a million tokens, so the two millions cancel out."""
@@ -57,8 +58,10 @@ async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Co
 
     rows = await pool.fetch(
         """
-        SELECT DISTINCT ON (models.id) models.*, input_inr_per_million, output_inr_per_million
-        FROM models JOIN model_prices ON model_prices.model_id = models.id
+        SELECT DISTINCT ON (models.id) models.*, backup_only, input_inr_per_million, output_inr_per_million
+        FROM models
+        JOIN providers ON providers.name = models.provider_name
+        JOIN model_prices ON model_prices.model_id = models.id
         WHERE models.enabled
         ORDER BY models.id, model_prices.valid_from DESC  -- the first row for each model has the latest price
         """
@@ -75,6 +78,7 @@ async def load_catalog(pool: asyncpg.Pool, client: httpx.AsyncClient, config: Co
                 output_price=float(row["output_inr_per_million"]),
                 quality_score=float(row["quality_score"]),
                 extra_body=json.loads(row["extra_body"]),
+                backup_only=row["backup_only"],
             )
             for row in rows
             if row["provider_name"] in providers

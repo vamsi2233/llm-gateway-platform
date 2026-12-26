@@ -28,7 +28,7 @@
       }
     },
     "modal": {
-      "enabled": false,
+      "backup_only": true,
       "base_url": "$MODAL_BASE_URL/v1",
       "api_key_env": "MODAL_API_KEY",
       "models": {

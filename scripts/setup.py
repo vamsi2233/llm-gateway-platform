@@ -16,6 +16,8 @@ from shared.redis import connect_redis
 async def main() -> None:
     config = load_config()
     pool, redis = await connect(config.database_url), connect_redis(config.redis_url)
+    # New since the first deployment. A database that is older than the column gets it here.
+    await pool.execute("ALTER TABLE providers ADD COLUMN IF NOT EXISTS backup_only BOOLEAN NOT NULL DEFAULT FALSE")
     await sync_providers(pool, os.environ["PROVIDERS_FILE"])
     await seed_refund_agent.seed(pool, redis, config.refund_agent_key)
     await seed_evals.seed(pool, redis, config.eval_runner_key)

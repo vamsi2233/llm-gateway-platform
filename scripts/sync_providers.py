@@ -25,16 +25,19 @@ async def sync_providers(pool: asyncpg.Pool, path: str) -> None:
                 continue
             base_url = os.path.expandvars(provider["base_url"])  # fills in names such as $MODAL_BASE_URL
             if "$" in base_url:
-                raise SystemExit(f"{provider['base_url']} for {name} needs an environment variable that is not set")
+                print(f"{name} is off: {provider['base_url']} needs an environment variable that is not set")
+                continue
             await connection.execute(
                 """
-                INSERT INTO providers (name, base_url, api_key_env) VALUES ($1, $2, $3)
+                INSERT INTO providers (name, base_url, api_key_env, backup_only) VALUES ($1, $2, $3, $4)
                 ON CONFLICT (name) DO UPDATE
-                SET base_url = excluded.base_url, api_key_env = excluded.api_key_env, enabled = TRUE
+                SET base_url = excluded.base_url, api_key_env = excluded.api_key_env,
+                    backup_only = excluded.backup_only, enabled = TRUE
                 """,
                 name,
                 base_url,
                 provider["api_key_env"],
+                provider.get("backup_only", False),
             )
             for model_name, model in provider["models"].items():
                 model_id = await connection.fetchval(
