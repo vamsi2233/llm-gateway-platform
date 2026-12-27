@@ -63,6 +63,16 @@
       <button>Save</button>
       <button type="button" class="plain" id="close">Close</button>
     </form>
+    <div id="routes">
+      <h2>Routes</h2>
+      <p class="hint">A route has its own policy. To use it, a program sends the route's name as the model. Every other name, such as auto, uses the policy above.</p>
+      <div id="route-list"></div>
+      <form id="new-route" class="row">
+        <label>Route name <input id="route-name" maxlength="50" pattern="[a-z0-9][a-z0-9\-]*" title="Small letters, digits and dashes" placeholder="reports" required></label>
+        <label>Which model goes first <select id="route-policy"></select></label>
+        <button class="plain">Save route</button>
+      </form>
+    </div>
     <div id="keys">
       <h2>Keys</h2>
       <p class="hint" id="keys-hint"></p>
@@ -79,7 +89,7 @@
 
   const NEW_TEAM = {
     policy: "cheapest", monthly_inr: null, monthly_tokens: null, blocked_topics: [],
-    cache_enabled: true, cache_threshold: 0.95, cache_ttl_seconds: 86400, cache_check: false, keys: [],
+    cache_enabled: true, cache_threshold: 0.95, cache_ttl_seconds: 86400, cache_check: false, keys: [], routes: [],
   };
   const ofLimit = (used, limit, show) => limit == null ? show(used) : `${show(used)} of ${show(limit)}`;
   const count = value => value.toLocaleString("en-IN");
@@ -91,6 +101,7 @@
       ["Keys", team => team.keys.length, "number"],
       ["Requests / min", team => team.keys[0]?.rpm, "number"],
       ["Model first", team => team.policy],
+      ["Other routes", team => team.routes.map(({ name, policy }) => `${name}: ${policy}`).join(", ") || "none"],
       ["₹ used", team => ofLimit(team.used_inr, team.monthly_inr, rupees), "number"],
       ["Tokens used", team => ofLimit(team.used_tokens, team.monthly_tokens, count), "number"],
       ["Blocked topics", team => team.blocked_topics.join(", ") || "none"],
@@ -113,8 +124,26 @@
     find("blocked_topics").value = values.blocked_topics.join(", ");
     find("cache_enabled").checked = values.cache_enabled;
     find("cache_check").checked = values.cache_check;
-    find("keys").hidden = !team;
-    if (team) showKeys(team);
+    find("keys").hidden = find("routes").hidden = !team;
+    if (team) {
+      showRoutes(team);
+      showKeys(team);
+    }
+  }
+
+  function showRoutes(team) {
+    find("route-list").replaceChildren();
+    for (const route of team.routes) {
+      const line = add(find("route-list"), "div", "", "row");
+      line.style.alignItems = "center";
+      add(line, "code", route.name);
+      add(line, "span", route.policy);
+      add(line, "button", "Remove", "plain").onclick = () => {
+        if (confirm(`Remove the route ${route.name}? Programs that use it get the default route.`)) {
+          act(() => api(`/api/admin/teams/${team.id}/routes/${route.id}/remove`, {}));
+        }
+      };
+    }
   }
 
   function showKeys(team) {
@@ -181,6 +210,14 @@
   find("create").onclick = () => { showEditor(null); find("name").focus(); };
   find("close").onclick = () => { find("editor").hidden = true; open = null; };
   find("add-key").onclick = () => act(async () => showNewKey((await api(`/api/admin/teams/${open.id}/keys`, {})).api_key));
+  find("route-policy").replaceChildren(...[...find("policy").options].map(option => option.cloneNode(true)));
+  find("new-route").onsubmit = event => {
+    event.preventDefault();
+    act(async () => {
+      await api(`/api/admin/teams/${open.id}/routes`, { name: find("route-name").value, policy: find("route-policy").value });
+      find("new-route").reset();
+    });
+  };
   find("copy").onclick = () => navigator.clipboard.writeText(find("key").textContent);
   find("settings").onsubmit = event => {
     event.preventDefault();

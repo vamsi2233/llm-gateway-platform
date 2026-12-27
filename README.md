@@ -61,7 +61,7 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | `POST /v1/chat/completions` | Chat completions, with streaming and tool calls |
 | `GET /agent` | The refund agent's chat page |
 | `GET /` | The dashboard, with a login |
-| `GET /teams` | Teams, their keys, budgets and policies, with a login |
+| `GET /teams` | Teams, their keys, budgets, routes and policies, with a login |
 | `GET /prompts` | Prompt versions and evals, with a login |
 | `GET /shadow` | Shadow traffic and its report, with a login |
 | `GET /ab` | A/B tests and their results, with a login |
@@ -145,6 +145,18 @@ The answer still arrives. These response headers show what happened:
 | `X-Tomato-Fallback` | `true` if the first choice did not answer |
 
 `docker compose logs gateway` shows every try.
+
+### Give each route its own policy
+
+A team can have more than one route, for example `chat` for the fastest model and `reports` for the cheapest one. Open `/teams`, click a team, and add the routes there. A program then sends the route's name as the model:
+
+```
+curl -i http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer <key>" \
+  -d '{"model": "chat", "messages": [{"role": "user", "content": "hello"}]}'
+```
+
+The header `X-Tomato-Route` shows which route was used. Any name that is not a route or a real model, such as `auto`, uses the team's own policy.
 
 ### Try limits, blocked topics and the cache
 

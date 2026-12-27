@@ -114,6 +114,46 @@ def test_a_second_key_and_switching_off_the_first(admin, new_team, ask_with):
     assert admin.post(wrong_team, json={}).status_code == 404
 
 
+def test_each_route_has_its_own_policy(admin, new_team, gateway):
+    team, key = new_team(policy="cheapest")
+    path = f"/api/admin/teams/{team['id']}/routes"
+
+    def route_used(model: str) -> str:
+        reply = httpx.post(
+            f"{gateway[0]}/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": model, "messages": [{"role": "user", "content": "hello"}]},
+        )
+        assert reply.status_code == 200
+        return reply.headers["x-tomato-route"]
+
+    assert route_used("reports") == "default"  # the gateway doesn't know this name yet
+    assert admin.post(path, json={"name": "reports", "policy": "best"}).status_code == 200
+    wait_for(lambda: route_used("reports") == "reports")
+    assert route_used("auto") == "default"
+
+    assert admin.post(path, json={"name": "reports", "policy": "fastest"}).status_code == 200
+    [route] = find_team(admin, team["name"])["routes"]
+    assert (route["name"], route["policy"]) == ("reports", "fastest")
+
+    other, _ = new_team()
+    assert admin.post(f"/api/admin/teams/{other['id']}/routes/{route['id']}/remove", json={}).status_code == 404
+    assert admin.post(f"{path}/{route['id']}/remove", json={}).status_code == 200
+    wait_for(lambda: route_used("reports") == "default")
+    assert admin.post(f"{path}/{route['id']}/remove", json={}).status_code == 404
+    assert find_team(admin, team["name"])["routes"] == []
+
+    assert admin.post(path, json={"name": "reports", "policy": "best"}).status_code == 200  # it can come back
+    wait_for(lambda: route_used("reports") == "reports")
+
+
+@pytest.mark.parametrize("name", ["auto", "default", "", "Reports", "gemini-3.1-flash-lite", "a/b"])
+def test_wrong_route_names_are_refused(admin, new_team, name):
+    team, _ = new_team()
+    path = f"/api/admin/teams/{team['id']}/routes"
+    assert admin.post(path, json={"name": name, "policy": "best"}).status_code == 422
+
+
 def test_nobody_can_switch_off_the_refund_agent(admin):
     from scripts import seed_refund_agent
     from shared.redis import connect_redis

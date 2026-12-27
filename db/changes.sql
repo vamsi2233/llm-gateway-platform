@@ -43,3 +43,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_running_ab_test_per_team ON ab_tests (team
 ALTER TABLE traces ADD COLUMN IF NOT EXISTS ab_test_id BIGINT REFERENCES ab_tests (id);
 ALTER TABLE traces ADD COLUMN IF NOT EXISTS ab_group TEXT CHECK (ab_group IN ('A', 'B'));
 CREATE INDEX IF NOT EXISTS traces_of_ab_tests ON traces (ab_test_id) WHERE ab_test_id IS NOT NULL;
+
+-- A route that was removed on the teams page. Its row stays, because old traces point to it.
+ALTER TABLE routes ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;

@@ -35,10 +35,12 @@ def test_everything_needs_a_login(visitor):
         assert (response.status_code, response.headers["location"]) == (303, "/login")
     paths = visitor.get("/openapi.json").json()["paths"]
     admin_paths = [(path, method) for path, methods in paths.items() for method in methods if "/admin/" in path]
-    assert len(admin_paths) == 19
+    assert len(admin_paths) == 21
     for path, method in admin_paths:
         assert (
-            visitor.request(method, path.format(request_id=uuid.uuid4(), run_id=1, team_id=1, key_id=1)).status_code
+            visitor.request(
+                method, path.format(request_id=uuid.uuid4(), run_id=1, team_id=1, key_id=1, route_id=1)
+            ).status_code
             == 401
         )
     assert visitor.post("/api/login", json={"password": "wrong"}).status_code == 401

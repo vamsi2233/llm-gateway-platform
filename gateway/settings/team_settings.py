@@ -73,7 +73,7 @@ class TeamSettings:
             """
             SELECT id, name, policy, is_default,
                    ARRAY(SELECT model_id FROM route_models WHERE route_id = routes.id) AS model_ids
-            FROM routes WHERE team_id = $1
+            FROM routes WHERE team_id = $1 AND removed_at IS NULL
             """,
             team["id"],
         )

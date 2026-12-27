@@ -46,11 +46,15 @@ async def list_teams(pool: asyncpg.Pool) -> list[dict]:
     keys = await pool.fetch(
         "SELECT id, team_id, key_prefix, rpm, created_at FROM api_keys WHERE revoked_at IS NULL ORDER BY id"
     )
+    routes = await pool.fetch(
+        "SELECT id, team_id, name, policy FROM routes WHERE NOT is_default AND removed_at IS NULL ORDER BY name"
+    )
     return [
         {
             **team,
             "is_ours": team["name"] in OUR_PROGRAMS,
             "keys": [dict(key) for key in keys if key["team_id"] == team["id"]],
+            "routes": [dict(route) for route in routes if route["team_id"] == team["id"]],
         }
         for team in teams
     ]

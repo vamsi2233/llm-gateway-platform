@@ -77,6 +77,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [59](#59-shadow-traffic-starts-from-the-saved-traces) | Shadow traffic starts from the saved traces | Proposed |
 | [60](#60-an-ab-test-splits-conversations-not-requests) | An A/B test splits conversations, not requests | Proposed |
 | [61](#61-private-data-in-hindi-is-found-with-patterns) | Private data in Hindi is found with patterns | Proposed |
+| [62](#62-a-route-is-chosen-by-the-model-name) | A route is chosen by the model name | Proposed |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -827,3 +828,16 @@ We test the same question pairs with the check on and off, then choose the defau
 - A small language model that also finds names. We tried one, and it hid dish names too, see [test results](TEST-RESULTS.md#8-can-we-hide-names-and-addresses-in-hindi).
 
 **What it costs:** an unusual spelling, or a phrase such as "double nine", is missed.
+
+### 62. A route is chosen by the model name
+
+**Choice:** a team can add routes on the page `/teams`, each with its own policy. A program picks a route by sending its name as the `model`. Every unknown name uses the team's default route.
+
+**Why:** it works with every OpenAI client, because they all send a model name. No new header or field is needed.
+
+**Details**
+- A route name has only small letters, digits and dashes. Real model names contain a dot or a slash, so the two can't be mixed up.
+- `auto` and `default` are not allowed as names of new routes.
+- A removed route keeps its row in the database, because old traces point to it. Programs that still use its name get the default route, not an error.
+
+**What it costs:** a spelling mistake in a route name is not reported. The request goes to the default route, and the header `X-Tomato-Route` shows it.
