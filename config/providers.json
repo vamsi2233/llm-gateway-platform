@@ -35,6 +35,7 @@
         "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
           "supports_tools": true,
           "supports_json": true,
+          "extra_body": {"reasoning_effort": "none"},
           "input_usd_per_million": 0.25,
           "output_usd_per_million": 1.00
         }

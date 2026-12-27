@@ -282,7 +282,7 @@ We also sent 50 real streams within one second through the public link, with the
 | G2 | Load test | Done. The target is met with 50 people at the same time, and missed for some bursts, see [load test](#load-test) |
 | G3 | Shadow traffic to a candidate model, with a comparison report | Live, on the page `/shadow` |
 | Bonus | MCP server | Live, on `/mcp` |
-| Bonus | A/B routing with online metrics | Built, on the page `/ab` |
+| Bonus | A/B routing with online metrics | Live, on the page `/ab` |
 | Bonus | Hindi private data | Not built |
 
 ## AI usage log

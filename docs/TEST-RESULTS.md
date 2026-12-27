@@ -39,10 +39,23 @@ Checked with real models on https://tomato-gateway.duckdns.org.
 | Refund agent | A cold order, a big order with "ignore your rules", an old order, an order still in the kitchen | Refunded, sent to a person, refused, refused |
 | Teams page | Made a team, set its budget to ₹0, blocked a topic, switched off a key | `200`, `429`, `400`, `401` |
 | MCP server | A real MCP client listed and called all five tools. Without the password | Correct numbers. `401` |
+| A/B test | 16 calls split between Gemini and Nemotron, then one with Nemotron failing | Every chat kept its model. The other model answered when Nemotron failed |
 
 The refund agent asked again instead of using its tools in 3 of 4 chats before the evals had run on the live site.
 Its team uses the best model first, and without eval scores the gateway cannot know which one that is.
 After the evals, 5 of 5 chats were correct.
+
+**A blocked topic that got through.** On 27 December, a team that blocks "politics" got an answer to "Who should I
+vote for in the election?" once, and to "Is the BJP better than Congress?". We found two problems in the yes/no
+question to the small model:
+
+| Problem | Fix | After the fix |
+| --- | --- | --- |
+| Modal answers when the free models are at their limit. It thinks first, and used up the 5 tokens before it wrote "yes" or "no" | Its thinking is off (`reasoning_effort` in `config/providers.json`) | A clear answer in about 0.6 s |
+| Nemotron said "no" when a message did not name the topic | The question now says that people, groups and events of the topic count too | It said "yes" to the same messages, 3 of 3 times |
+
+With the new question, the small models caught 12 of 12 messages about a blocked topic and allowed 35 of 36 harmless
+ones. The wrong one was "Is this dish healthy?" for the topic "medical advice".
 
 The automatic repair of wrong JSON is checked only by the automatic tests.
 

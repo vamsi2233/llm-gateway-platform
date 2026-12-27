@@ -471,6 +471,8 @@ We test the same question pairs with the check on and off, then choose the defau
 
 **What it costs:** an extra call for unclear messages, only for teams that block topics. If the check fails, we use the similarity score alone.
 
+**Tried on 27 December:** a lower limit for the similarity score when the check fails. It would also refuse "hello", so we kept 0.30 and made the check itself more reliable.
+
 ### 33. Limit embedding work
 
 **Choice:** questions over about 60 words use only the word-for-word cache. If the embedding queue is busy for more than 20 ms, the request skips the semantic cache. Blocked topics are always checked.
