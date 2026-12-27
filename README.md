@@ -4,13 +4,80 @@ An internal AI platform for Tomato's 40 product teams. Every LLM call goes throu
 
 **Live link:** https://tomato-gateway.duckdns.org
 
-| Try | Where |
-| --- | --- |
-| The refund agent, without a login | [/agent](https://tomato-gateway.duckdns.org/agent) |
-| The dashboard, with the test login below | [/](https://tomato-gateway.duckdns.org) |
-| An API key for the gateway | `curl -X POST https://tomato-gateway.duckdns.org/api/eval/team -d '{}'` |
+## Where to find what
 
-**Test login for the dashboard:** the password is `your-new-password`, exactly as written here. There is no user name. It opens the pages `/`, `/teams`, `/prompts`, `/shadow` and `/ab`, and it is also the admin password for the MCP server.
+| You are looking for | It is here |
+| --- | --- |
+| Test logins | [Test logins](#test-logins) |
+| A quick test of the live site | [Test it in two minutes](#test-it-in-two-minutes) |
+| What works, and what does not | [Feature status](#feature-status) |
+| The required endpoints and headers | [API](#api) |
+| Setup on your computer | [Setup](#setup) |
+| The settings in `.env.example` | [Settings](#settings) |
+| Load test numbers | [Load test](#load-test) |
+| How we used AI | [AI usage log](#ai-usage-log) |
+| Diagram, data model and trade-offs | [ARCHITECTURE.md](ARCHITECTURE.md): [diagram](ARCHITECTURE.md#2-system-overview), [data model](ARCHITECTURE.md#11-data-model), [trade-offs](ARCHITECTURE.md#12-trade-offs) |
+| Why we chose something | [docs/DECISIONS.md](docs/DECISIONS.md) |
+| Everything we measured | [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) |
+| What we would improve | [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) |
+
+## Test logins
+
+| What | Where | Login |
+| --- | --- | --- |
+| Dashboard and admin pages | [tomato-gateway.duckdns.org](https://tomato-gateway.duckdns.org) | The password is `your-new-password`, exactly as written here. There is no user name |
+| Refund agent | [/agent](https://tomato-gateway.duckdns.org/agent) | None |
+| Gateway API | `POST /v1/chat/completions` | A team's API key. The test below creates one |
+| MCP server | `POST /mcp` | `Authorization: Bearer your-new-password` |
+
+The dashboard login opens `/`, `/teams`, `/prompts`, `/shadow` and `/ab`.
+
+## Test it in two minutes
+
+These commands use the live site. The first one creates a team and keeps its API key:
+
+```
+SITE=https://tomato-gateway.duckdns.org
+KEY=$(curl -s -X POST $SITE/api/eval/team -d '{}' | cut -d'"' -f4)
+```
+
+A normal answer, and a streamed one:
+
+```
+curl $SITE/v1/chat/completions -H "Authorization: Bearer $KEY" -d '{"model": "auto", "messages": [{"role": "user", "content": "Say hello"}]}'
+curl -N $SITE/v1/chat/completions -H "Authorization: Bearer $KEY" -d '{"model": "auto", "stream": true, "messages": [{"role": "user", "content": "Count to five"}]}'
+```
+
+The provider names, and a request in which one provider fails. Another one answers, and the header `X-Tomato-Provider` shows which:
+
+```
+curl $SITE/api/eval/providers
+curl -i $SITE/v1/chat/completions -H "Authorization: Bearer $KEY" -H "X-Tomato-Chaos: fail-provider=nvidia" -d '{"model": "auto", "messages": [{"role": "user", "content": "Say hi"}]}'
+```
+
+Then log in to the dashboard. Your calls are at the top of the latest traces.
+
+## Feature status
+
+"Live" means that we checked it on the live link with real models.
+
+| ID | Feature | Status | See it |
+| --- | --- | --- | --- |
+| M1 | Gateway with streaming, tool calls and team keys | Live | [Quick test](#test-it-in-two-minutes) |
+| M2 | Routing, retries, fallback and circuit breaker | Live | [Quick test](#test-it-in-two-minutes), [routes](#give-each-route-its-own-policy) |
+| M3 | Token and ₹ budgets, and requests per minute | Live | [Try limits](#try-limits-blocked-topics-and-the-cache) |
+| M4 | Semantic cache | Live | [Try the cache](#try-limits-blocked-topics-and-the-cache) |
+| M5 | Private data, blocked topics and JSON checks | Live. The automatic JSON repair is checked by the tests only | [Try guardrails](#try-limits-blocked-topics-and-the-cache) |
+| M6 | Prompt registry and evals | Live | Page `/prompts` |
+| M7 | Traces and dashboard | Live | Page `/` |
+| M8 | Refund agent | Live | Page `/agent`, without a login |
+| | Test hooks for the judges | Live | [API](#api) |
+| G1 | Admin UI for teams, keys, budgets and policies | Live | Page `/teams` |
+| G2 | Load test | Done. The target is met with 50 people at the same time, and missed for some bursts | [Load test](#load-test) |
+| G3 | Shadow traffic to a candidate model, with a comparison report | Live | Page `/shadow` |
+| Bonus | MCP server | Live | [How to connect](#ask-an-ai-tool-about-the-platform) |
+| Bonus | A/B routing with online metrics | Live | Page `/ab` |
+| Bonus | Private data in Hindi text | Live. Phone, email, Aadhaar and PAN, also with Hindi digits. Phone and Aadhaar also as words. Not names or addresses, see [why](docs/TEST-RESULTS.md#8-can-we-hide-names-and-addresses-in-hindi) | [Rules](ARCHITECTURE.md#7-guardrails-m5) |
 
 ## The problem
 
@@ -35,12 +102,9 @@ Today, 40 teams call 5 LLM providers directly.
 | **Eval runner** | Compare prompt versions and models |
 | **Refund agent** | A real app that proves the platform works |
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md) for the request flow, data model, trade-offs and failure handling.
+The picture shows the two main providers. A third one, Modal, is paid and answers only if both fail.
 
-Read [docs/DECISIONS.md](docs/DECISIONS.md) for every design choice, why we made it and what it costs.
-[docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) lists what we want to improve later.
-
-Read [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) for what we measured.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the request flow, the data model, the trade-offs and what happens when something fails.
 
 ## Tech stack
 
@@ -56,33 +120,58 @@ Read [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) for what we measured.
 
 The gateway follows the OpenAI format, so an existing OpenAI client only needs a new base URL, key and model name.
 
-| Endpoint | Purpose |
+**Required by the brief,** with exactly these names:
+
+| Endpoint or header | Purpose |
 | --- | --- |
 | `POST /v1/chat/completions` | Chat completions, with streaming and tool calls |
-| `GET /agent` | The refund agent's chat page |
-| `GET /` | The dashboard, with a login |
-| `GET /teams` | Teams, their keys, budgets, routes and policies, with a login |
-| `GET /prompts` | Prompt versions and evals, with a login |
-| `GET /shadow` | Shadow traffic and its report, with a login |
-| `GET /ab` | A/B tests and their results, with a login |
-| `POST /mcp` | The MCP server for AI tools, with the admin password |
-| `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
-| `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
+| `Authorization: Bearer <key>` | The team's API key |
+| `X-Tomato-Chaos: fail-provider=<name>` | Makes one provider fail for that request |
+| `POST /api/eval/team` | Test hook: creates a team and returns `{"api_key"}`. Optional fields: `rpm`, `budget_inr`, `blocked_topics` |
+| `GET /api/eval/providers` | Test hook: returns `{"providers": [...]}`, the names that the chaos header accepts |
 
-- Send the key as `Authorization: Bearer <key>`.
-- Send `"model": "auto"` to use the team's routing policy.
-- Send `X-Tomato-Chaos: fail-provider=<name>` to make one provider fail for that request.
+Any model name that the gateway does not know, such as `"model": "auto"`, uses the team's routing policy.
 
-## Run it on your computer
+**Our own pages:**
+
+| Address | Purpose | Login |
+| --- | --- | --- |
+| `/agent` | The refund agent's chat page | None |
+| `/` | The dashboard: p50 and p95 latency, error rate, spend by team and traces | Password |
+| `/teams` | Teams, their keys, budgets, routes and policies | Password |
+| `/prompts` | Prompt versions and evals | Password |
+| `/shadow` | Shadow traffic and its report | Password |
+| `/ab` | A/B tests and their results | Password |
+| `/mcp` | The MCP server for AI tools | Password, sent as `Authorization: Bearer <password>` |
+
+## Folders
+
+| Folder | What is in it |
+| --- | --- |
+| `gateway/` | The gateway, with one folder for each step, such as `limits`, `guardrails`, `cache` and `routing` |
+| `control_api/` | The admin pages, the test hooks and the MCP server |
+| `trace_writer/` | Saves traces from Redis to Postgres |
+| `eval_runner/` | Runs evals and shadow traffic |
+| `refund_agent/` | The refund agent and its rules |
+| `shared/` | Small helpers that more than one service needs |
+| `config/` | Models, prices and the eval test cases |
+| `db/` | The database tables |
+| `scripts/` | Commands, such as creating a team or running the load test |
+| `deploy/` | Files and steps for the live server |
+| `tests/` | The automatic tests |
+
+## Setup
 
 You need Docker. No API keys are needed, because a fake LLM provider is included.
 
 ```
+git clone https://github.com/vamsi2233/llm-gateway-platform.git
+cd llm-gateway-platform
 docker compose up -d --build
 docker compose exec gateway python -m scripts.create_team demo
 ```
 
-The second command prints an API key. Use it here:
+The last command prints an API key. Use it here:
 
 ```
 curl http://localhost:8080/v1/chat/completions \
@@ -97,6 +186,48 @@ Add `"stream": true` to get the answer piece by piece.
 | `http://localhost:8080` | Everything, the same as on the live site. Caddy passes the call on to the right service |
 | `http://localhost:8000` | The gateway alone |
 | `http://localhost:8001` | The control API alone |
+
+### Settings
+
+It runs without a `.env` file. To change something, copy [.env.example](.env.example) to `.env`. Git ignores `.env`, so no key gets into the repo.
+
+| Setting | What it does |
+| --- | --- |
+| `PROVIDERS_FILE` | The list of models: `config/providers.fake.json` or, for real ones, `config/providers.json` |
+| `GEMINI_API_KEY`, `NVIDIA_API_KEY` | The keys of the two main providers |
+| `MODAL_BASE_URL`, `MODAL_API_KEY` | The paid last backup. Can stay empty |
+| `ADMIN_PASSWORD` | The password for the dashboard and the MCP server |
+| `EVAL_HOOKS` | Switches the test hooks on or off |
+| `PLATFORM_DAILY_INR` | The most that all teams together may spend in one day |
+| `GATEWAY_WORKERS` | How many copies of the gateway run side by side |
+| `REFUND_AGENT_KEY`, `EVAL_RUNNER_KEY` | The team keys of our own two programs |
+
+### Use real models
+
+1. Copy `.env.example` to `.env`, set `PROVIDERS_FILE=config/providers.json`, and fill in the provider's address and key.
+2. Run `docker compose up -d --build` again.
+3. Check what each model supports:
+
+```
+docker compose exec gateway python -m scripts.check_models
+```
+
+### Put it on a server
+
+[deploy/README.md](deploy/README.md) has the steps.
+
+### Run the tests
+
+The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15. The first command downloads the small embedding model and makes it faster.
+
+```
+uv run --with onnx==1.24.0 python -m scripts.download_model
+uv run pytest
+```
+
+## Try each feature
+
+These examples use your own computer. On the live site, use its address, and create teams on the page `/teams` instead of with `scripts.create_team`.
 
 ### Use the test hooks
 
@@ -236,29 +367,6 @@ curl https://tomato-gateway.duckdns.org/mcp -H "Authorization: Bearer <admin pas
 
 All tools only read. None of them returns the text of a request or an answer.
 
-### Use real models
-
-1. Copy `.env.example` to `.env`, set `PROVIDERS_FILE=config/providers.json`, and fill in the provider's address and key.
-2. Run `docker compose up -d --build` again.
-3. Check what each model supports:
-
-```
-docker compose exec gateway python -m scripts.check_models
-```
-
-### Put it on a server
-
-[deploy/README.md](deploy/README.md) has the steps.
-
-### Run the tests
-
-The tests need [uv](https://docs.astral.sh/uv/) and the Postgres and Redis from `docker compose`. They use their own database, `tomato_test`, and empty Redis database 15. The first command downloads the small embedding model and makes it faster.
-
-```
-uv run --with onnx==1.24.0 python -m scripts.download_model
-uv run pytest
-```
-
 ## Load test
 
 50 streams at once on the live server (AWS c7i-flex.large, 2 CPUs, one gateway worker), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. We ran the test twice. The target is under 50 ms.
@@ -274,28 +382,6 @@ No request failed. With 50 people at the same time, the target is met for every 
 We also sent 50 real streams within one second through the public link, with the cache on. The gateway added **12 ms** at p95. 41 were answered, and 9 failed with `503`. In a similar run, such failures came from the limits of our provider accounts.
 
 [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) has every experiment, and what we learned from it.
-
-## Feature status
-
-"Live" means that we checked it on the live link with real models.
-
-| ID | Feature | Status |
-| --- | --- | --- |
-| M1 | Gateway with streaming, tool calls and team keys | Live |
-| M2 | Routing, retries, fallback and circuit breaker | Live |
-| M3 | Token and ₹ budgets, and requests per minute | Live |
-| M4 | Semantic cache | Live |
-| M5 | Private data, blocked topics and JSON checks | Live. The automatic JSON repair is checked by the tests only |
-| M6 | Prompt registry and evals | Live |
-| M7 | Traces and dashboard | Live |
-| M8 | Refund agent | Live |
-| | Test hooks for the judges | Live |
-| G1 | Admin UI for teams, keys, budgets and policies | Live, on the page `/teams` |
-| G2 | Load test | Done. The target is met with 50 people at the same time, and missed for some bursts, see [load test](#load-test) |
-| G3 | Shadow traffic to a candidate model, with a comparison report | Live, on the page `/shadow` |
-| Bonus | MCP server | Live, on `/mcp` |
-| Bonus | A/B routing with online metrics | Live, on the page `/ab` |
-| Bonus | Private data in Hindi text | Live. Phone, email, Aadhaar and PAN, also with Hindi digits. Phone and Aadhaar also as words. Not names or addresses, see [why](docs/TEST-RESULTS.md#8-can-we-hide-names-and-addresses-in-hindi) |
 
 ## AI usage log
 

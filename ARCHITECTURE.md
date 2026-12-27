@@ -2,7 +2,7 @@
 
 **In one sentence:** every LLM call goes through one gateway, admins control it from the side, and slow work happens in the background.
 
-This document describes the design. The [README](README.md#feature-status) shows what is built so far.
+Everything described here is built and runs on the [live site](https://tomato-gateway.duckdns.org). The [README](README.md#feature-status) has the status of each feature.
 
 ## Contents
 
@@ -37,7 +37,7 @@ This document describes the design. The [README](README.md#feature-status) shows
 
 ![Architecture diagram](docs/images/architecture.png)
 
-The tags M1 to M8 show which requirement each part covers.
+The tags M1 to M8 show which requirement each part covers. The picture shows the two main LLM providers, Google and NVIDIA. A third one, Modal, is paid and answers only if both fail.
 
 | Service | Does | Never does |
 | --- | --- | --- |
