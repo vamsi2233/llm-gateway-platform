@@ -89,6 +89,14 @@ The automatic repair of wrong JSON is checked only by the automatic tests.
 
 The first test ended when the team reached its limit of 2,000 requests a minute. [Section 3](#3-what-happens-when-the-free-models-refuse) explains the 18 failures.
 
+**50 real streams on the bigger server,** measured on 27 December from a laptop, through the public link. The team had the cache on, and all streams started within one second.
+
+| Answered | By | Failed with `503` | Added p50 | Added p95 |
+| --- | --- | --- | --- | --- |
+| 41 of 50 | NVIDIA 21, Google 16, Modal 4 | 9 | 7 ms | 12 ms |
+
+The target is met. The times are from the 41 answers. In a run a few minutes earlier we opened five failed calls: all three providers had refused them with "too many requests", also the paid backup.
+
 ## 3. What happens when the free models refuse?
 
 We sent 50 different questions to the live link in the same instant.

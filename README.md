@@ -252,6 +252,8 @@ uv run pytest
 
 No request failed. With 50 people at the same time, the target is met for every team. It is missed only when 50 new questions arrive in the same instant and the team uses the cache or blocked topics. Each question then needs an embedding, which is CPU work, so they wait in line.
 
+We also sent 50 real streams within one second through the public link, with the cache on. The gateway added **12 ms** at p95. 41 were answered, and 9 failed with `503`. In a similar run, such failures came from the limits of our provider accounts.
+
 [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) has every experiment, and what we learned from it.
 
 ## Feature status
