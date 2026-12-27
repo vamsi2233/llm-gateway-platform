@@ -21,12 +21,11 @@ because the test hook `POST /api/eval/team` sends only names.
 
 ## Improvement: less time in the gateway
 
-**Today:** on the small live server, the p95 is over 50 ms for teams that use the cache. [TEST-RESULTS.md](TEST-RESULTS.md#2-load-test-50-streams) has the numbers.
+**Today:** with 50 people at the same time, the p95 is under 50 ms for every team. When 50 new questions arrive in the same instant, it is 74 to 77 ms for teams that use the cache or blocked topics. [TEST-RESULTS.md](TEST-RESULTS.md#2-load-test-50-streams) has the numbers.
 
 | # | Improvement | Why |
 | --- | --- | --- |
-| 1 | A server with faster CPUs, such as c7i-flex.large | The embedding is maths that newer CPUs do much faster. No code changes |
-| 2 | More CPUs, with one gateway worker for each | Requests that arrive together no longer wait in one line |
-| 3 | Move the embedding into its own service | It can then grow without the gateway |
+| 1 | More CPUs, with one gateway worker for each | Requests that arrive together no longer wait in one line |
+| 2 | Move the embedding into its own service | It can then grow without the gateway |
 
 **How to check it:** run the same load test again.

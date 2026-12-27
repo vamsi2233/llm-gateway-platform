@@ -242,15 +242,15 @@ uv run pytest
 
 ## Load test
 
-50 streams at once on the live server (AWS t3.small, 2 CPUs), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. The target is under 50 ms.
+50 streams at once on the live server (AWS c7i-flex.large, 2 CPUs, one gateway worker), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. The target is under 50 ms.
 
 | Team | 50 people, one question after the other | 50 questions in the same instant |
 | --- | --- | --- |
-| No cache | **17 ms** | **33 ms** |
-| Cache | 51 ms | 142 ms |
-| Cache and blocked topics | 241 ms | 222 ms |
+| No cache | **8 ms** | **19 ms** |
+| Cache | **19 ms** | 74 ms |
+| Cache and blocked topics | **18 ms** | 77 ms |
 
-No request failed. The target is met without the cache. The cache and blocked topics need an embedding for each new question, which is too much CPU work for this small server.
+No request failed. With 50 people at the same time, the target is met for every team. It is missed only when 50 new questions arrive in the same instant and the team uses the cache or blocked topics. Each question then needs an embedding, which is CPU work, so they wait in line.
 
 [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) has every experiment, and what we learned from it.
 
@@ -270,7 +270,7 @@ No request failed. The target is met without the cache. The cache and blocked to
 | M8 | Refund agent | Live |
 | | Test hooks for the judges | Live |
 | G1 | Admin UI for teams, keys, budgets and policies | Live, on the page `/teams` |
-| G2 | Load test | Done. The target is met without the cache, see [load test](#load-test) |
+| G2 | Load test | Done. The target is met with 50 people at the same time, and missed for some bursts, see [load test](#load-test) |
 | G3 | Shadow traffic to a candidate model, with a comparison report | Live, on the page `/shadow` |
 | Bonus | MCP server | Live, on `/mcp` |
 | Bonus | A/B routing, Hindi private data | Not built |

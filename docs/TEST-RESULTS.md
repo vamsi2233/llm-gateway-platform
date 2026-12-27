@@ -52,24 +52,35 @@ The automatic repair of wrong JSON is checked only by the automatic tests.
 
 **How:** `scripts/load_test.py` runs against a temporary copy of the gateway on the live server. The model is fake: 0.8 s until the first word, then 0.2 s between words. Every question is new, so the cache never has the answer. [deploy/README.md](../deploy/README.md#load-test) has the commands.
 
-**Server:** AWS t3.small with 2 CPUs and 2 GB of memory. The live site ran on it at the same time.
+**Server:** AWS c7i-flex.large with 2 CPUs and 4 GB of memory, and one gateway worker. The live site ran on it at the same time. Measured on 27 December.
 
 | Team | Load | Requests | Failed | Added p50 | Added p95 | Under 50 ms? |
 | --- | --- | --- | --- | --- | --- | --- |
-| No cache | Steady | 412 | 0 | 7 ms | 17 ms | Yes |
-| No cache | Bursts | 250 | 0 | 4 ms | 33 ms | Yes |
-| Cache | Steady | 407 | 0 | 20 ms | 51 ms | No, by 1 ms |
-| Cache | Bursts | 250 | 0 | 46 ms | 142 ms | No |
-| Cache and blocked topics | Steady | 393 | 0 | 28 ms | 241 ms | No |
-| Cache and blocked topics | Bursts | 250 | 0 | 102 ms | 222 ms | No |
+| No cache | Steady | 413 | 0 | 3 ms | 8 ms | Yes |
+| No cache | Bursts | 250 | 0 | 3 ms | 19 ms | Yes |
+| Cache | Steady | 413 | 0 | 8 ms | 19 ms | Yes |
+| Cache | Bursts | 250 | 0 | 41 ms | 74 ms | No |
+| Cache and blocked topics | Steady | 414 | 0 | 7 ms | 18 ms | Yes |
+| Cache and blocked topics | Bursts | 250 | 0 | 31 ms | 77 ms | No |
+
+**Before that, on a smaller server:** the first live server was a t3.small with 2 CPUs and 2 GB of memory. The same test on 26 December, p95:
+
+| Team | Load | t3.small | c7i-flex.large |
+| --- | --- | --- | --- |
+| No cache | Steady | 17 ms | 8 ms |
+| No cache | Bursts | 33 ms | 19 ms |
+| Cache | Steady | 51 ms | 19 ms |
+| Cache | Bursts | 142 ms | 74 ms |
+| Cache and blocked topics | Steady | 241 ms | 18 ms |
+| Cache and blocked topics | Bursts | 222 ms | 77 ms |
 
 **What we learned**
 
 - The gateway itself is fast enough. The cache and blocked topics need an embedding for each new question, and that is heavy CPU work.
-- Waiting is shared, but CPU work is not. One gateway is one Python process, so requests that arrive together wait in line.
-- A server with faster CPUs is the next step. On our development machine, limited to 2 CPUs, the steady tests took 8 to 31 ms.
+- Faster CPUs helped a lot, although both servers have 2 of them. Each embedding is done sooner, so the line is shorter.
+- Waiting is shared, but CPU work is not. One gateway is one Python process, so 50 new questions in the same instant still wait in line.
 
-**Through the public link**
+**Through the public link,** measured on 26 December on the t3.small
 
 | Test | Requests | Failed | Added p50 | Added p95 |
 | --- | --- | --- | --- | --- |
@@ -97,21 +108,21 @@ Modal is paid, so it answers only when both free ones cannot.
 ## 4. Do more gateway workers help?
 
 A worker is one more copy of the gateway on the same server. `GATEWAY_WORKERS` in `.env` sets the number.
-Added time, p95, from the same load test on the t3.small:
+Added time, p95, from the same load test. The c7i-flex.large was tested on 27 December:
 
-| Team | Load | 1 worker | 2 workers |
-| --- | --- | --- | --- |
-| No cache | Steady | 17 ms | 11 ms |
-| No cache | Bursts | 33 ms | 37 ms |
-| Cache | Steady | 51 ms | 87 ms |
-| Cache | Bursts | 142 ms | 185 ms |
-| Cache and blocked topics | Steady | 241 ms | 76 ms |
-| Cache and blocked topics | Bursts | 222 ms | 169 ms |
+| Team | Load | t3.small, 1 worker | t3.small, 2 workers | c7i-flex.large, 1 worker | c7i-flex.large, 2 workers |
+| --- | --- | --- | --- | --- | --- |
+| No cache | Steady | 17 ms | 11 ms | 8 ms | 5 ms |
+| No cache | Bursts | 33 ms | 37 ms | 19 ms | 18 ms |
+| Cache | Steady | 51 ms | 87 ms | 19 ms | 18 ms |
+| Cache | Bursts | 142 ms | 185 ms | 74 ms | 75 ms |
+| Cache and blocked topics | Steady | 241 ms | 76 ms | 18 ms | 20 ms |
+| Cache and blocked topics | Bursts | 222 ms | 169 ms | 77 ms | 86 ms |
 
-**Result:** no clear winner, so we keep 1 worker. Two workers do not add CPUs. They only share the same 2 with Postgres, Redis and Caddy.
+**Result:** a second worker does not help, so we keep 1. It does not add a CPU. It only shares the same 2 with Postgres, Redis and Caddy.
 Each setting ran once, so single numbers can be off.
 
-One burst of 50 through the public link had a p95 of 783 ms with 2 workers. It ran soon after a build and a restart, so it cannot be compared with the others.
+One burst of 50 through the public link had a p95 of 783 ms with 2 workers on the t3.small. It ran soon after a build and a restart, so it cannot be compared with the others.
 
 We also tried to skip the search for similar questions when the gateway is busy. It gave no clear gain, so we left it out.
 
