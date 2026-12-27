@@ -2,7 +2,7 @@
 
 The live site is one server that runs the same `docker-compose.yml` as your computer. `live.yml` adds what a public site needs: HTTPS, a restart after a reboot, and small log files.
 
-You need a server with 2 CPUs, 2 GB of memory and Ubuntu, and a domain name that points to its IP address. Ports 80 and 443 must be open to everyone. The commands below are for a server at AWS, where the user is called `ubuntu`.
+You need a server with Ubuntu, 2 CPUs and at least 2 GB of memory, and a domain name that points to its IP address. The live site uses an AWS c7i-flex.large with 4 GB. Ports 80 and 443 must be open to everyone. At AWS, the user is called `ubuntu`, as in the commands below.
 
 1. On the server, install Docker and get the code. Then log out and in again, so that you may use Docker without `sudo`:
 

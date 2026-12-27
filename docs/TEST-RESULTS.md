@@ -1,24 +1,24 @@
 # Test results
 
-What we measured, how, and what we learned. All numbers are from 26 December 2026 unless a row says otherwise.
-Results that missed the target are listed too.
+What we measured on the live site and in our own tests, on 26 and 27 December 2026. Results that missed the target are here too.
 
-| Section | Question |
-| --- | --- |
-| [1](#1-does-every-feature-work-on-the-live-link) | Does every feature work on the live link? |
-| [2](#2-load-test-50-streams) | How much time does the gateway add with 50 streams? |
-| [3](#3-what-happens-when-the-free-models-refuse) | What happens when the free models refuse? |
-| [4](#4-do-more-gateway-workers-help) | Do more gateway workers help? |
-| [5](#5-a-faster-embedding) | How did we make the embedding faster? |
-| [6](#6-which-prompt-and-model-is-best-for-refunds) | Which prompt and model is best for refunds? |
-| [7](#7-shadow-traffic-with-real-models) | Does a candidate model give the same answers on real calls? |
-| [8](#8-can-we-hide-names-and-addresses-in-hindi) | Can we hide names and addresses in Hindi? |
+| Section | Question | Short answer |
+| --- | --- | --- |
+| [1](#1-does-every-feature-work-on-the-live-link) | Does every feature work on the live link? | Yes |
+| [2](#2-load-test-50-streams) | Does the gateway add less than 50 ms with 50 streams? | Yes, at most 35 ms at p95. Not when 50 new questions arrive in the same instant |
+| [3](#3-what-happens-when-the-free-models-refuse) | What happens when the free models refuse? | A paid backup answers. In a big burst it can refuse too |
+| [4](#4-do-more-gateway-workers-help) | Do more gateway workers help? | Not on 2 CPUs |
+| [5](#5-a-faster-embedding) | How did we make the embedding faster? | With a smaller model: 3.1 ms, not 7.3 ms |
+| [6](#6-which-prompt-and-model-is-best-for-refunds) | Which prompt and model is best for refunds? | Version 2 with Gemini, 20 of 20 correct |
+| [7](#7-shadow-traffic-with-real-models) | Does a candidate model give the same answers? | In 6 of 7 copied calls |
+| [8](#8-can-we-hide-names-and-addresses-in-hindi) | Can we hide names and addresses in Hindi? | Not well enough, so we did not build it |
 
 **Words used here**
 
 - **p50:** half of the requests were this fast or faster. **p95:** 95 of 100 were.
-- **Added time:** the gateway's own time, `overhead_ms` in every trace. The waiting for the model and for the client is not in it.
-- **Steady:** 50 people who read an answer and then ask the next question. **Burst:** 50 questions in the same instant.
+- **Added time:** the gateway's own time, without the waiting for the model and for the client.
+- **Steady:** 50 people who read an answer and then ask the next question.
+- **Burst:** 50 questions in the same instant.
 
 ## 1. Does every feature work on the live link?
 
@@ -30,127 +30,83 @@ Checked with real models on https://tomato-gateway.duckdns.org.
 | Streaming | Asked for a stream | First words after 0.55 s |
 | Tool calls | Normal and streamed | Correct tool and arguments |
 | JSON schema | Asked for one field | Valid JSON |
-| Fallback | Chaos header for each provider | The other provider answered |
+| Fallback | Chaos header for each provider | Another provider answered |
 | Circuit breaker | 50 requests at once, more than the free limits allow | It opened for both providers, and they were skipped |
 | Rate limit | 2,361 requests with a limit of 2,000 a minute | Exactly 2,000 passed, the rest got `429` |
 | Budget | A very small ₹ budget | `429` |
 | Cache | Same question, same meaning, another question, another team | Hit, hit, miss, miss |
 | Blocked topics | The word, the meaning, a harmless message | Refused, refused, allowed |
-| Private data | Phone, email, Aadhaar and PAN | The model saw `[PHONE]`, `[EMAIL]`, `[AADHAAR]` and `[PAN]` |
+| Private data | Phone, email, Aadhaar and PAN, also in Hindi | The model saw `[PHONE]`, `[EMAIL]`, `[AADHAAR]` and `[PAN]` |
 | Refund agent | A cold order, a big order with "ignore your rules", an old order, an order still in the kitchen | Refunded, sent to a person, refused, refused |
-| Teams page | Made a team, set its budget to ₹0, blocked a topic, switched off a key | `200`, `429`, `400`, `401` |
-| MCP server | A real MCP client listed and called all five tools. Without the password | Correct numbers. `401` |
-| A/B test | 16 calls split between Gemini and Nemotron, then one with Nemotron failing | Every chat kept its model. The other model answered when Nemotron failed |
+| Teams page | Set a budget to ₹0, blocked a topic, switched off a key | `429`, `400`, `401` |
+| Routes | Two routes of one team, with different policies | Each call used its own route |
+| MCP server | A real MCP client called all five tools, then one call without the password | Correct numbers, then `401` |
+| A/B test | 16 calls split between two models, then one with a failing model | Every chat kept its model. The other model answered when one failed |
 
-The refund agent asked again instead of using its tools in 3 of 4 chats before the evals had run on the live site.
-Its team uses the best model first, and without eval scores the gateway cannot know which one that is.
-After the evals, 5 of 5 chats were correct.
+**Checked only by the automatic tests:** the repair of wrong JSON.
 
-**A blocked topic that got through.** On 27 December, a team that blocks "politics" got an answer to "Who should I
-vote for in the election?" once, and to "Is the BJP better than Congress?". We found two problems in the yes/no
-question to the small model:
-
-| Problem | Fix | After the fix |
-| --- | --- | --- |
-| Modal answers when the free models are at their limit. It thinks first, and used up the 5 tokens before it wrote "yes" or "no" | Its thinking is off (`reasoning_effort` in `config/providers.json`) | A clear answer in about 0.6 s |
-| Nemotron said "no" when a message did not name the topic | The question now says that people, groups and events of the topic count too | It said "yes" to the same messages, 3 of 3 times |
-
-With the new question, the small models caught 12 of 12 messages about a blocked topic and allowed 35 of 36 harmless
-ones. The wrong one was "Is this dish healthy?" for the topic "medical advice".
-
-The automatic repair of wrong JSON is checked only by the automatic tests.
+**A mistake that we found and fixed:** a team that blocks "politics" got answers to two political questions. The small model that decides about unclear messages gave no clear answer in one case, and a wrong one in the other. We made its question clearer and switched off its long thinking. After that, 12 of 12 messages about a blocked topic were caught, and 35 of 36 harmless ones were allowed.
 
 ## 2. Load test: 50 streams
 
 **Target:** p95 of the added time under 50 ms.
 
-**How:** `scripts/load_test.py` runs against a temporary copy of the gateway on the live server. The model is fake: 0.8 s until the first word, then 0.2 s between words. Every question is new, so the cache never has the answer. [deploy/README.md](../deploy/README.md#load-test) has the commands.
+**How:** `scripts/load_test.py` runs against a temporary copy of the gateway on the live server, with a fake model. Every question is new, so the cache never has the answer. [deploy/README.md](../deploy/README.md#load-test) has the commands.
 
-**Server:** AWS c7i-flex.large with 2 CPUs and 4 GB of memory, and one gateway worker. The live site ran on it at the same time. Measured on 27 December.
+**Final result:** AWS c7i-flex.large with 2 CPUs and 4 GB of memory, one gateway worker, two runs with the final code. No request failed.
 
-| Team | Load | Requests | Failed | Added p50 | Added p95 | Under 50 ms? |
-| --- | --- | --- | --- | --- | --- | --- |
-| No cache | Steady | 413 | 0 | 3 ms | 8 ms | Yes |
-| No cache | Bursts | 250 | 0 | 3 ms | 19 ms | Yes |
-| Cache | Steady | 413 | 0 | 8 ms | 19 ms | Yes |
-| Cache | Bursts | 250 | 0 | 41 ms | 74 ms | No |
-| Cache and blocked topics | Steady | 414 | 0 | 7 ms | 18 ms | Yes |
-| Cache and blocked topics | Bursts | 250 | 0 | 31 ms | 77 ms | No |
-
-**Before that, on a smaller server:** the first live server was a t3.small with 2 CPUs and 2 GB of memory. The same test on 26 December, p95:
-
-| Team | Load | t3.small | c7i-flex.large |
-| --- | --- | --- | --- |
-| No cache | Steady | 17 ms | 8 ms |
-| No cache | Bursts | 33 ms | 19 ms |
-| Cache | Steady | 51 ms | 19 ms |
-| Cache | Bursts | 142 ms | 74 ms |
-| Cache and blocked topics | Steady | 241 ms | 18 ms |
-| Cache and blocked topics | Bursts | 222 ms | 77 ms |
-
-**A third server, with more memory:** in the evening of 27 December we also tried an m7i-flex.large, with 2 CPUs and 8 GB of memory. We ran the same test four times there, then changed back to the c7i-flex.large and ran it twice more with the same code. All numbers are p95:
-
-| Team | Load | m7i-flex.large, 4 runs | c7i-flex.large, 2 runs | c7i-flex.large, the morning run |
+| Team | Load | Added p50 | Added p95 | Under 50 ms? |
 | --- | --- | --- | --- | --- |
-| No cache | Steady | 7 to 10 ms | 7 and 8 ms | 8 ms |
-| No cache | Bursts | 21 to 39 ms | 21 and 18 ms | 19 ms |
-| Cache | Steady | 33 to 62 ms | 35 and 25 ms | 19 ms |
-| Cache | Bursts | 128 to 176 ms | 119 and 87 ms | 74 ms |
-| Cache and blocked topics | Steady | 29 to 38 ms | 24 and 35 ms | 18 ms |
-| Cache and blocked topics | Bursts | 138 to 161 ms | 95 and 99 ms | 77 ms |
+| No cache | Steady | 3 and 4 ms | 7 and 8 ms | Yes |
+| Cache | Steady | 11 and 10 ms | 35 and 25 ms | Yes |
+| Cache and blocked topics | Steady | 8 and 11 ms | 24 and 35 ms | Yes |
+| No cache | Bursts | 3 and 3 ms | 21 and 18 ms | Yes |
+| Cache | Bursts | 31 and 28 ms | 119 and 87 ms | **No** |
+| Cache and blocked topics | Bursts | 44 and 36 ms | 95 and 99 ms | **No** |
 
-- The m7i-flex.large was slower in the bursts and it costs more, so we kept the c7i-flex.large. More memory did not help, because the work waits for the CPU.
-- The c7i-flex.large was slower in the evening than in the morning. We added features in between, so we compared the old and the new code on another machine, three runs each. We found no clear difference there. We do not know the reason. The CPU time that we get on a shared server can change during the day.
-- The README shows the two evening runs, because they are the newest.
+**Why bursts are slower:** the cache and blocked topics need an embedding for each new question. That is CPU work, and 50 requests share 2 CPUs, so they wait in line.
 
-**What we learned**
+**Which server?** We tried three, all with 2 CPUs. p95 in ms, with one gateway worker:
 
-- The gateway itself is fast enough. The cache and blocked topics need an embedding for each new question, and that is heavy CPU work.
-- Faster CPUs helped a lot, although both servers have 2 of them. Each embedding is done sooner, so the line is shorter.
-- Waiting is shared, but CPU work is not. One gateway is one Python process, so 50 new questions in the same instant still wait in line.
-
-**Through the public link,** measured on 26 December on the t3.small
-
-| Test | Requests | Failed | Added p50 | Added p95 |
+| Team | Load | t3.small, 1 run | m7i-flex.large, 4 runs | c7i-flex.large, 3 runs |
 | --- | --- | --- | --- | --- |
-| 50 people asking a cached question without a pause, over 100 requests a second | 1,999 | 0 | 77 ms | 177 ms |
-| 50 streams from real models in the same instant | 50 | 18 | 234 ms | 282 ms |
+| No cache | Steady | 17 | 7 to 10 | 7 to 8 |
+| Cache | Steady | 51 | 33 to 62 | 19 to 35 |
+| Cache and blocked topics | Steady | 241 | 29 to 38 | 18 to 35 |
+| No cache | Bursts | 33 | 21 to 39 | 18 to 21 |
+| Cache | Bursts | 142 | 128 to 176 | 74 to 119 |
+| Cache and blocked topics | Bursts | 222 | 138 to 161 | 77 to 99 |
 
-The first test ended when the team reached its limit of 2,000 requests a minute. [Section 3](#3-what-happens-when-the-free-models-refuse) explains the 18 failures.
+We chose the c7i-flex.large. The m7i-flex.large has twice the memory, but that did not help, because the work waits for the CPU. Between runs on the same server the numbers also move, and we do not know why.
 
-**50 real streams on the bigger server,** measured on 27 December from a laptop, through the public link. The team had the cache on, and all streams started within one second.
+**Real models, through the public link,** on the c7i-flex.large:
 
-| Answered | By | Failed with `503` | Added p50 | Added p95 |
+| Test | Team | Answered | Added p50 | Added p95 |
 | --- | --- | --- | --- | --- |
-| 41 of 50 | NVIDIA 21, Google 16, Modal 4 | 9 | 7 ms | 12 ms |
+| 50 streams that start within one second | Cache | 41 of 50 | 7 ms | 12 ms |
+| 50 questions in the same instant | Cache | 50 of 50 | 98 ms | 128 ms |
+| 50 questions in the same instant | Cache and blocked topics | 24 of 50 | 55 ms | 73 ms |
 
-The target is met. The times are from the 41 answers. In a run a few minutes earlier we opened five failed calls: all three providers had refused them with "too many requests", also the paid backup.
+The times are from the answered requests. The others got a `503`, see [section 3](#3-what-happens-when-the-free-models-refuse).
 
-**50 questions in the same instant, through the public link,** measured on 27 December from outside the server. Each test was one burst of 50 with real models.
+On the t3.small, a burst of 50 real streams had a p95 of 282 ms. 50 people who asked cached questions without a pause, over 100 requests a second, had 177 ms.
 
-| Team | Answered | Added p50 | Added p95 |
-| --- | --- | --- | --- |
-| Cache | 50 of 50 | 98 ms | 128 ms |
-| Cache and blocked topics | 24 of 50 | 55 ms | 73 ms |
-
-The target is missed here too. The times are from the answered requests.
-
-**Can a small change fix the bursts?** We tried it on another machine, with the gateway and its databases on 2 CPUs. Each result is the p95 of 6 bursts of 50.
+**Can a small change fix the bursts?** We tried five on another machine with 2 CPUs. p95 of 6 bursts, in ms:
 
 | Version | Cache | Cache and blocked topics |
 | --- | --- | --- |
-| Today's code, 3 runs | 102 to 132 ms | 110 to 342 ms |
-| Skip the embedding after 5 ms in line, not 20 ms | 112 ms | 111 ms |
-| One embedding thread, not two | 98 ms | 80 ms |
-| One embedding thread and a simpler search, 2 runs | 72 and 111 ms | 99 and 78 ms |
-| The same, without the search for the exact same question | 123 ms | 67 ms |
-| No search by meaning | 44 ms | 60 ms |
+| Our code, 3 runs | 102 to 132 | 110 to 342 |
+| Skip the embedding after 5 ms in line, not 20 ms | 112 | 111 |
+| One embedding thread, not two | 98 | 80 |
+| One embedding thread and a simpler search, 2 runs | 72 and 111 | 99 and 78 |
+| The same, without the search for the exact same question | 123 | 67 |
+| No search by meaning | 44 | 60 |
 
-No version met the target for both teams. No single step is slow: the search for the same question, the embedding and the search by meaning each take a part, and 50 requests share 2 CPUs. So we kept the code as it is.
+None of them met the target for both teams, so we kept the simple code. The real fix is more CPUs, or a separate embedding service.
 
 ## 3. What happens when the free models refuse?
 
-We sent 50 different questions to the live link in the same instant.
+Google and NVIDIA are free, but they allow only a few calls a minute. We sent 50 different questions to the live link in the same instant:
 
 | | Two free providers | With Modal as the last backup |
 | --- | --- | --- |
@@ -160,35 +116,28 @@ We sent 50 different questions to the live link in the same instant.
 | Answered by Modal | – | 5 |
 | Failed with `503` | 18 | 0 |
 
-In the first run both free providers refused with "too many requests", their breakers opened, and nobody was left to ask.
-Modal is paid, so it answers only when both free ones cannot.
-[Decision 56](DECISIONS.md#56-a-paid-provider-only-as-the-last-backup) explains the choice.
+Modal is paid, so it answers only when both free ones cannot. [Decision 56](DECISIONS.md#56-a-paid-provider-only-as-the-last-backup) explains the choice.
+
+**It does not always help.** In later tests, 9 and 26 of 50 requests failed. In the failed calls that we opened, Modal had also refused with "too many requests". A real launch needs higher limits at the providers.
 
 ## 4. Do more gateway workers help?
 
-A worker is one more copy of the gateway on the same server. `GATEWAY_WORKERS` in `.env` sets the number.
-Added time, p95, from the same load test. The c7i-flex.large was tested on 27 December:
+A worker is one more copy of the gateway on the same server. `GATEWAY_WORKERS` in `.env` sets the number. p95 on the c7i-flex.large, one run each:
 
-| Team | Load | t3.small, 1 worker | t3.small, 2 workers | c7i-flex.large, 1 worker | c7i-flex.large, 2 workers |
-| --- | --- | --- | --- | --- | --- |
-| No cache | Steady | 17 ms | 11 ms | 8 ms | 5 ms |
-| No cache | Bursts | 33 ms | 37 ms | 19 ms | 18 ms |
-| Cache | Steady | 51 ms | 87 ms | 19 ms | 18 ms |
-| Cache | Bursts | 142 ms | 185 ms | 74 ms | 75 ms |
-| Cache and blocked topics | Steady | 241 ms | 76 ms | 18 ms | 20 ms |
-| Cache and blocked topics | Bursts | 222 ms | 169 ms | 77 ms | 86 ms |
+| Team | Load | 1 worker | 2 workers |
+| --- | --- | --- | --- |
+| No cache | Steady | 8 ms | 5 ms |
+| Cache | Steady | 19 ms | 18 ms |
+| Cache and blocked topics | Steady | 18 ms | 20 ms |
+| No cache | Bursts | 19 ms | 18 ms |
+| Cache | Bursts | 74 ms | 75 ms |
+| Cache and blocked topics | Bursts | 77 ms | 86 ms |
 
-**Result:** a second worker does not help, so we keep 1. It does not add a CPU. It only shares the same 2 with Postgres, Redis and Caddy.
-Each setting ran once, so single numbers can be off.
-
-One burst of 50 through the public link had a p95 of 783 ms with 2 workers on the t3.small. It ran soon after a build and a restart, so it cannot be compared with the others.
-
-We also tried to skip the search for similar questions when the gateway is busy. It gave no clear gain, so we left it out.
+**Result:** a second worker does not help, so we use one. It does not add a CPU. It only shares the same 2 with Postgres, Redis and the other services. On our first, smaller server the result was mixed: three of the six tests got better and three got worse.
 
 ## 5. A faster embedding
 
-The embedding was more than half of the gateway's own time. We made its model smaller (int8), and the gateway now remembers recent embeddings.
-Measured on our development machine:
+The embedding was more than half of the gateway's own time. We made its model smaller, by storing each number in 1 byte and not in 4 (int8). The gateway also remembers recent embeddings. Measured on our development machine:
 
 | | Before | After |
 | --- | --- | --- |
@@ -200,7 +149,7 @@ Measured on our development machine:
 | 50 questions within one second, p95 | 22 ms | 13 ms |
 | 50 questions in the same instant, p95 | 75 ms | 65 ms |
 
-**Is the smaller model as good?** We compared 40 pairs of questions, at a similarity of 0.90:
+**Is the smaller model as good?** We compared 40 pairs of questions, at a similarity of 0.90 and with our word rules:
 
 | | Before | After |
 | --- | --- | --- |
@@ -238,19 +187,14 @@ The refund was paid only once. The candidate also asked for the refund, but nobo
 
 ## 8. Can we hide names and addresses in Hindi?
 
-Measured on 27 December on a test machine with 2 CPUs, not on the live server. A name has no fixed shape, so a pattern
-can't find it. We tried a small ready-made model, [MeridianPII Hindi](https://huggingface.co/plingampally/meridianpii-hi-v2)
-(55 MB, int8), on 33 messages in Hindi, Hinglish and English that we wrote ourselves.
+A name has no fixed shape, so a pattern can't find it. We tried a small ready-made model, [MeridianPII Hindi](https://huggingface.co/plingampally/meridianpii-hi-v2), on 33 messages in Hindi, Hinglish and English that we wrote ourselves. This ran on a test machine, not on the live server.
 
 | What we checked | Result |
 | --- | --- |
 | Names and address parts found | 27 of 29 |
 | Harmless messages changed by mistake | 6 of 18 |
-| Added time, 14 / 50 / 194 tokens | 3 / 8.5 / 33 ms |
+| Added time for a short, a normal and a long message | 3, 8.5 and 33 ms |
 
-It hid "Paneer" and "Butter" in "Is the Paneer Butter Masala spicy?" as if they were names, and "Python" in "Write a
-Python function". When we made it stricter, 4 harmless messages were still changed, but only 18 of the 29 names were found.
+It hid "Paneer" and "Butter" in "Is the Paneer Butter Masala spicy?" as if they were names.
 
-**Result:** it is fast enough, but not good enough for a food company, so we did not build it in. It would need a model
-trained on food orders, and a setting for each team. Phone, email, Aadhaar and PAN are hidden in Hindi text with
-patterns, which add about 2 ms to a very long message and almost nothing to a short one.
+**Result:** it is fast enough, but not good enough for a food company, so we did not build it in. Phone, email, Aadhaar and PAN are hidden in Hindi text with patterns, which take almost no time.

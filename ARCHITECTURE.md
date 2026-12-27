@@ -132,13 +132,13 @@ Calls with tools, long chats and chaos tests also skip the cache. Each team can 
 
 Exactly the same question is found without comparing meanings. Questions of more than 60 words are matched only this way.
 
-**What we measured:** 40 pairs of questions, 20 with the same meaning and 20 with a different one. We chose our word rules with these pairs, so new questions can do worse. On 20 new pairs, the rules made no wrong match either.
+**What we measured:** 40 pairs of questions, 20 with the same meaning and 20 with a different one. We chose our word rules with these pairs, so new questions can do worse.
 
-| Threshold | Right matches, of 20 | Wrong matches with similarity alone, of 20 | Wrong matches with our word rules |
+| Threshold | Right matches with our word rules, of 20 | Wrong matches with similarity alone, of 20 | Wrong matches with our word rules |
 | --- | --- | --- | --- |
-| 0.95 (default) | 7 | 5 | 0 |
-| 0.90 | 11 | 8 | 0 |
-| 0.85 | 13 | 10 | 1 |
+| 0.95 (default) | 7 | 2 | 0 |
+| 0.90 | 12 | 7 | 0 |
+| 0.85 | 13 | 9 | 0 |
 
 **Known weak spot:** questions that differ by one ordinary word can still look very similar. A team can turn on a last check, in which a small model must agree.
 
@@ -252,7 +252,7 @@ This is a summary. [docs/DECISIONS.md](docs/DECISIONS.md) explains every choice 
 | What fails | What happens |
 | --- | --- |
 | One provider | Fall back to another, and open the breaker after repeated failures |
-| Every provider | One last try at the best one, then a clear `503` |
+| Every provider | One last try at a provider that was skipped, then a clear `503` |
 | Redis | Keep serving. Each gateway counts limits in its own memory, so teams may briefly go over |
 | A slow Redis | A circuit breaker stops requests from waiting on it |
 | Postgres | Use the settings in memory and skip the cache. Settings cannot be changed |
@@ -272,6 +272,6 @@ The brief gives 40 teams but no traffic. These figures assume 5,000 requests per
 
 The expected order:
 
-1. **The gateway's CPU.** One gateway is one Python process, so requests that arrive in the same instant wait in line. Run more copies of it: they share limits and breakers in Redis. If embedding is still the largest part, move it into its own service.
+1. **The gateway's CPU.** One gateway is one Python process, so requests that arrive in the same instant wait in line. Run more copies of it: they share limits and breakers in Redis. The embedding is the largest part, so move it into its own service. The [load test](docs/TEST-RESULTS.md#2-load-test-50-streams) already shows this limit when 50 new questions arrive in the same instant.
 2. **Dashboard queries over traces.** Store per-minute totals, then move traces to ClickHouse.
 3. **Provider rate limits.** Add providers or buy higher limits.

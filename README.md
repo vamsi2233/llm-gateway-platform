@@ -155,7 +155,7 @@ Any model name that the gateway does not know, such as `"model": "auto"`, uses t
 | `refund_agent/` | The refund agent and its rules |
 | `shared/` | Small helpers that more than one service needs |
 | `config/` | Models, prices and the eval test cases |
-| `db/` | The database tables |
+| `db/` | The database tables: `schema.sql` for a new database, and `changes.sql` for later changes, which runs at every start and keeps the data |
 | `scripts/` | Commands, such as creating a team or running the load test |
 | `deploy/` | Files and steps for the live server |
 | `tests/` | The automatic tests |
@@ -319,8 +319,6 @@ docker compose exec gateway python -m scripts.prompt promote greeting 1
 
 Then send `{"model": "auto", "prompt": {"name": "greeting", "variables": {"name": "Asha"}}}`. With `messages`, the prompt becomes the system message. To roll back, promote an older version.
 
-`db/schema.sql` creates the tables of a new database. Later changes go into `db/changes.sql`, which runs at every start and keeps the data.
-
 ### Compare two prompts
 
 Two versions of the prompt `refund-decision` and 20 test cases are ready. This runs every case with both versions on every model, and prints accuracy, time and cost:
@@ -369,7 +367,9 @@ All tools only read. None of them returns the text of a request or an answer.
 
 ## Load test
 
-50 streams at once on the live server (AWS c7i-flex.large, 2 CPUs, one gateway worker), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. We ran the test twice. The target is under 50 ms.
+**Target:** with 50 streams at once, the gateway adds less than 50 ms at p95. This does not count the waiting for the model.
+
+We ran the test twice on the live server (AWS c7i-flex.large, 2 CPUs, one gateway worker), with a fake model. The numbers are the added time at p95.
 
 | Team | 50 people, one question after the other | 50 questions in the same instant |
 | --- | --- | --- |
@@ -381,7 +381,7 @@ No request failed. With 50 people at the same time, the target is met for every 
 
 We also sent 50 real streams within one second through the public link, with the cache on. The gateway added **12 ms** at p95. 41 were answered, and 9 failed with `503`. In a similar run, such failures came from the limits of our provider accounts.
 
-[docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) has every experiment, and what we learned from it.
+[docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) has every experiment, also the ones that missed the target.
 
 ## AI usage log
 
