@@ -678,13 +678,15 @@ We test the same question pairs with the check on and off, then choose the defau
 
 ### 53. The live site is one server
 
-**Choice:** one AWS server (t3.small: 2 CPUs, 2 GB of memory, and 2 GB of swap) runs the same Docker Compose file as our computers. Caddy gets the HTTPS certificate.
+**Choice:** one AWS server (c7i-flex.large: 2 CPUs, 4 GB of memory, and 2 GB of swap) runs the same Docker Compose file as our computers. Caddy gets the HTTPS certificate.
 
 **Why:** we ship exactly what we tested, and one command starts or updates everything.
 
 **Other option:** a platform such as Railway. There is no server to look after, but each service must be set up there by hand.
 
 **What it costs:** if the server fails, everything is down until it restarts. An update also stops the gateway for some seconds. A company with 40 teams would run two or more gateways on different servers.
+
+**Changed on 27 December:** we started on a t3.small with 2 GB. With the cache on, its load test was over the 50 ms target, so we moved to a server with faster CPUs. [Test results](TEST-RESULTS.md#2-load-test-50-streams) has the numbers.
 
 ### 54. A compressed embedding model
 

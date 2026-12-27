@@ -7,8 +7,10 @@ An internal AI platform for Tomato's 40 product teams. Every LLM call goes throu
 | Try | Where |
 | --- | --- |
 | The refund agent, without a login | [/agent](https://tomato-gateway.duckdns.org/agent) |
-| The dashboard, with a login | [/](https://tomato-gateway.duckdns.org) |
+| The dashboard, with the test login below | [/](https://tomato-gateway.duckdns.org) |
 | An API key for the gateway | `curl -X POST https://tomato-gateway.duckdns.org/api/eval/team -d '{}'` |
+
+**Test login for the dashboard:** the password is `your-new-password`, exactly as written here. There is no user name. It opens the pages `/`, `/teams`, `/prompts` and `/shadow`, and it is also the admin password for the MCP server.
 
 ## The problem
 
