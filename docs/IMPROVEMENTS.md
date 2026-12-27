@@ -21,7 +21,7 @@ because the test hook `POST /api/eval/team` sends only names.
 
 ## Improvement: less time in the gateway
 
-**Today:** with 50 people at the same time, the p95 is under 50 ms for every team. When 50 new questions arrive in the same instant, it is 74 to 77 ms for teams that use the cache or blocked topics, and up to 128 ms through the public link. Small changes did not fix it. [TEST-RESULTS.md](TEST-RESULTS.md#2-load-test-50-streams) has the numbers.
+**Today:** with 50 people at the same time, the p95 is under 50 ms for every team. When 50 new questions arrive in the same instant, it is 74 to 119 ms for teams that use the cache or blocked topics, and up to 128 ms through the public link. Small changes did not fix it. [TEST-RESULTS.md](TEST-RESULTS.md#2-load-test-50-streams) has the numbers.
 
 | # | Improvement | Why |
 | --- | --- | --- |

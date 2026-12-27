@@ -261,13 +261,13 @@ uv run pytest
 
 ## Load test
 
-50 streams at once on the live server (AWS c7i-flex.large, 2 CPUs, one gateway worker), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. The target is under 50 ms.
+50 streams at once on the live server (AWS c7i-flex.large, 2 CPUs, one gateway worker), with a fake model. The number is the time that our gateway adds, p95, without the waiting for the model. We ran the test twice. The target is under 50 ms.
 
 | Team | 50 people, one question after the other | 50 questions in the same instant |
 | --- | --- | --- |
-| No cache | **8 ms** | **19 ms** |
-| Cache | **19 ms** | 74 ms |
-| Cache and blocked topics | **18 ms** | 77 ms |
+| No cache | **7 and 8 ms** | **21 and 18 ms** |
+| Cache | **35 and 25 ms** | 119 and 87 ms |
+| Cache and blocked topics | **24 and 35 ms** | 95 and 99 ms |
 
 No request failed. With 50 people at the same time, the target is met for every team. It is missed only when 50 new questions arrive in the same instant and the team uses the cache or blocked topics. Each question then needs an embedding, which is CPU work, so they wait in line.
 

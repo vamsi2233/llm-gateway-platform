@@ -88,18 +88,20 @@ The automatic repair of wrong JSON is checked only by the automatic tests.
 | Cache and blocked topics | Steady | 241 ms | 18 ms |
 | Cache and blocked topics | Bursts | 222 ms | 77 ms |
 
-**A third server, with more memory:** we also tried an m7i-flex.large, with 2 CPUs and 8 GB of memory, on 27 December. The same test ran twice, soon after the server started, p95:
+**A third server, with more memory:** in the evening of 27 December we also tried an m7i-flex.large, with 2 CPUs and 8 GB of memory. We ran the same test four times there, then changed back to the c7i-flex.large and ran it twice more with the same code. All numbers are p95:
 
-| Team | Load | c7i-flex.large | m7i-flex.large, run 1 | m7i-flex.large, run 2 |
+| Team | Load | m7i-flex.large, 4 runs | c7i-flex.large, 2 runs | c7i-flex.large, the morning run |
 | --- | --- | --- | --- | --- |
-| No cache | Steady | 8 ms | 7 ms | 10 ms |
-| No cache | Bursts | 19 ms | 24 ms | 39 ms |
-| Cache | Steady | 19 ms | 35 ms | 33 ms |
-| Cache | Bursts | 74 ms | 176 ms | 137 ms |
-| Cache and blocked topics | Steady | 18 ms | 29 ms | 32 ms |
-| Cache and blocked topics | Bursts | 77 ms | 142 ms | 161 ms |
+| No cache | Steady | 7 to 10 ms | 7 and 8 ms | 8 ms |
+| No cache | Bursts | 21 to 39 ms | 21 and 18 ms | 19 ms |
+| Cache | Steady | 33 to 62 ms | 35 and 25 ms | 19 ms |
+| Cache | Bursts | 128 to 176 ms | 119 and 87 ms | 74 ms |
+| Cache and blocked topics | Steady | 29 to 38 ms | 24 and 35 ms | 18 ms |
+| Cache and blocked topics | Bursts | 138 to 161 ms | 95 and 99 ms | 77 ms |
 
-It was slower in the bursts, and it costs more, so we chose the c7i-flex.large. More memory did not help, because the work waits for the CPU.
+- The m7i-flex.large was slower in the bursts and it costs more, so we kept the c7i-flex.large. More memory did not help, because the work waits for the CPU.
+- The c7i-flex.large was slower in the evening than in the morning. We added features in between, so we compared the old and the new code on another machine, three runs each. We found no clear difference there. We do not know the reason. The CPU time that we get on a shared server can change during the day.
+- The README shows the two evening runs, because they are the newest.
 
 **What we learned**
 
