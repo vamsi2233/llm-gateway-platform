@@ -146,7 +146,7 @@ Exactly the same question is found without comparing meanings. Questions of more
 
 ![Guardrails](docs/images/m5-guardrails.png)
 
-- **Private data** is replaced with a label, such as `[PHONE]`, in messages, tool arguments, tool results and prompt variables. The real value is never put back into the answer.
+- **Private data** is replaced with a label, such as `[PHONE]`, in messages, tool arguments, tool results and prompt variables. The real value is never put back into the answer. It also finds Hindi digits (९८७...) and numbers written as Hindi or English words.
 - **Blocked topics** are found by their words first. If the words are not there, we compare meanings. A message far from every topic is allowed, and a small model decides about the rest.
 - **JSON answers** are checked against the schema before anything is sent. If the check fails, the model is shown its mistake and asked once more. A streamed JSON answer is therefore sent only when it is complete.
 

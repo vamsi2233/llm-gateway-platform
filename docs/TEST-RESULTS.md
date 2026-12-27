@@ -12,6 +12,7 @@ Results that missed the target are listed too.
 | [5](#5-a-faster-embedding) | How did we make the embedding faster? |
 | [6](#6-which-prompt-and-model-is-best-for-refunds) | Which prompt and model is best for refunds? |
 | [7](#7-shadow-traffic-with-real-models) | Does a candidate model give the same answers on real calls? |
+| [8](#8-can-we-hide-names-and-addresses-in-hindi) | Can we hide names and addresses in Hindi? |
 
 **Words used here**
 
@@ -197,3 +198,22 @@ Measured on 27 December on the live site. This is a small sample. It shows that 
 **The one different answer:** a customer gave the order number and said that the food was cold. Gemini looked up the order at once. Nemotron asked the customer to repeat both. So the cheaper model would have added a step for the customer.
 
 The refund was paid only once. The candidate also asked for the refund, but nobody carries out the tool calls of a copy.
+
+## 8. Can we hide names and addresses in Hindi?
+
+Measured on 27 December on a test machine with 2 CPUs, not on the live server. A name has no fixed shape, so a pattern
+can't find it. We tried a small ready-made model, [MeridianPII Hindi](https://huggingface.co/plingampally/meridianpii-hi-v2)
+(55 MB, int8), on 33 messages in Hindi, Hinglish and English that we wrote ourselves.
+
+| What we checked | Result |
+| --- | --- |
+| Names and address parts found | 27 of 29 |
+| Harmless messages changed by mistake | 6 of 18 |
+| Added time, 14 / 50 / 194 tokens | 3 / 8.5 / 33 ms |
+
+It hid "Paneer" and "Butter" in "Is the Paneer Butter Masala spicy?" as if they were names, and "Python" in "Write a
+Python function". When we made it stricter, 4 harmless messages were still changed, but only 18 of the 29 names were found.
+
+**Result:** it is fast enough, but not good enough for a food company, so we did not build it in. It would need a model
+trained on food orders, and a setting for each team. Phone, email, Aadhaar and PAN are hidden in Hindi text with
+patterns, which add about 2 ms to a very long message and almost nothing to a short one.

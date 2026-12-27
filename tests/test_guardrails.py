@@ -34,6 +34,13 @@ CITY = {
         ("PAN abcde1234f.", "PAN [PAN]."),
         ("write to asha.k+food@mail.example.co.in!", "write to [EMAIL]!"),
         ("मेरा नंबर 9876543210 है", "मेरा नंबर [PHONE] है"),
+        ("मेरा नंबर ९८७६५ ४३२१० है", "मेरा नंबर [PHONE] है"),
+        ("+९१ ९८७६५४३२१०, ०९८७६५४३२१०", "[PHONE], [PHONE]"),
+        ("आधार १२३४ ५६७८ ९०१२, पैन ABCDE१२३४F", "आधार [AADHAAR], पैन [PAN]"),
+        ("नंबर नौ आठ सात छह पांच चार तीन दो एक शून्य है", "नंबर [PHONE] है"),
+        ("Nau aath saat chhah paanch, chaar teen do ek zero ek baar call karo", "[PHONE] ek baar call karo"),
+        ("nau ek nau aath saat six five four three two one zero", "[PHONE]"),
+        ("आधार नौ आठ सात छः पाँच चार तीन दो एक शून्य एक दो", "आधार [AADHAAR]"),
     ],
 )
 def test_private_data_is_replaced(text, expected):
@@ -42,7 +49,16 @@ def test_private_data_is_replaced(text, expected):
 
 @pytest.mark.parametrize(
     "text",
-    ["order ORD-9876543210", "₹1,00,000 on 2026-12-22", "card 4111 1111 1111 1111", "PIN 560001", "1797973070123456"],
+    [
+        "order ORD-9876543210",
+        "₹1,00,000 on 2026-12-22",
+        "card 4111 1111 1111 1111",
+        "PIN 560001",
+        "1797973070123456",
+        "ऑर्डर ORD-९८७६५४३२१० का बिल ₹९८७६ है",
+        "मुझे दो समोसे और तीन चाय चाहिए",
+        "ek do teen chaar paanch chhah saat aath nau das",
+    ],
 )
 def test_other_numbers_stay(text):
     assert clean(text) == text

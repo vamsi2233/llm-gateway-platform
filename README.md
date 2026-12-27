@@ -283,7 +283,7 @@ We also sent 50 real streams within one second through the public link, with the
 | G3 | Shadow traffic to a candidate model, with a comparison report | Live, on the page `/shadow` |
 | Bonus | MCP server | Live, on `/mcp` |
 | Bonus | A/B routing with online metrics | Live, on the page `/ab` |
-| Bonus | Hindi private data | Not built |
+| Bonus | Private data in Hindi text | Live. Phone, email, Aadhaar and PAN, also with Hindi digits. Phone and Aadhaar also as words. Not names or addresses, see [why](docs/TEST-RESULTS.md#8-can-we-hide-names-and-addresses-in-hindi) |
 
 ## AI usage log
 

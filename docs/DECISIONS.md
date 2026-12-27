@@ -76,6 +76,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [58](#58-the-mcp-server-is-part-of-the-control-api) | The MCP server is part of the control API | Proposed |
 | [59](#59-shadow-traffic-starts-from-the-saved-traces) | Shadow traffic starts from the saved traces | Proposed |
 | [60](#60-an-ab-test-splits-conversations-not-requests) | An A/B test splits conversations, not requests | Proposed |
+| [61](#61-private-data-in-hindi-is-found-with-patterns) | Private data in Hindi is found with patterns | Proposed |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -814,3 +815,15 @@ We test the same question pairs with the check on and off, then choose the defau
 - Split between prompt versions instead of models. It works the same way and could come next.
 
 **What it costs:** real users can get a worse answer from model B. So try the model with shadow traffic first, and start with a small share. The page doesn't calculate if a difference is only chance.
+
+### 61. Private data in Hindi is found with patterns
+
+**Choice:** the same patterns as for English also know the Hindi digits, and the digits as words in Hindi, in Hindi with English letters, and in English. Names and addresses are not hidden.
+
+**Why:** a pattern runs on our own server, takes almost no time, and is easy to test. It only reacts to a full phone or Aadhaar number, so "मुझे दो समोसे चाहिए" (I want two samosas) stays as it is.
+
+**Other options**
+- Translate to English first. The translator would see the private data, or we would have to run a slow model ourselves.
+- A small language model that also finds names. We tried one, and it hid dish names too, see [test results](TEST-RESULTS.md#8-can-we-hide-names-and-addresses-in-hindi).
+
+**What it costs:** an unusual spelling, or a phrase such as "double nine", is missed.
