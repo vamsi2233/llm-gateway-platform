@@ -88,6 +88,19 @@ The automatic repair of wrong JSON is checked only by the automatic tests.
 | Cache and blocked topics | Steady | 241 ms | 18 ms |
 | Cache and blocked topics | Bursts | 222 ms | 77 ms |
 
+**A third server, with more memory:** we also tried an m7i-flex.large, with 2 CPUs and 8 GB of memory, on 27 December. The same test ran twice, soon after the server started, p95:
+
+| Team | Load | c7i-flex.large | m7i-flex.large, run 1 | m7i-flex.large, run 2 |
+| --- | --- | --- | --- | --- |
+| No cache | Steady | 8 ms | 7 ms | 10 ms |
+| No cache | Bursts | 19 ms | 24 ms | 39 ms |
+| Cache | Steady | 19 ms | 35 ms | 33 ms |
+| Cache | Bursts | 74 ms | 176 ms | 137 ms |
+| Cache and blocked topics | Steady | 18 ms | 29 ms | 32 ms |
+| Cache and blocked topics | Bursts | 77 ms | 142 ms | 161 ms |
+
+It was slower in the bursts, and it costs more, so we chose the c7i-flex.large. More memory did not help, because the work waits for the CPU.
+
 **What we learned**
 
 - The gateway itself is fast enough. The cache and blocked topics need an embedding for each new question, and that is heavy CPU work.
