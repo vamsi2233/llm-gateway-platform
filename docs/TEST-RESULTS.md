@@ -111,6 +111,28 @@ The first test ended when the team reached its limit of 2,000 requests a minute.
 
 The target is met. The times are from the 41 answers. In a run a few minutes earlier we opened five failed calls: all three providers had refused them with "too many requests", also the paid backup.
 
+**50 questions in the same instant, through the public link,** measured on 27 December from outside the server. Each test was one burst of 50 with real models.
+
+| Team | Answered | Added p50 | Added p95 |
+| --- | --- | --- | --- |
+| Cache | 50 of 50 | 98 ms | 128 ms |
+| Cache and blocked topics | 24 of 50 | 55 ms | 73 ms |
+
+The target is missed here too. The times are from the answered requests.
+
+**Can a small change fix the bursts?** We tried it on another machine, with the gateway and its databases on 2 CPUs. Each result is the p95 of 6 bursts of 50.
+
+| Version | Cache | Cache and blocked topics |
+| --- | --- | --- |
+| Today's code, 3 runs | 102 to 132 ms | 110 to 342 ms |
+| Skip the embedding after 5 ms in line, not 20 ms | 112 ms | 111 ms |
+| One embedding thread, not two | 98 ms | 80 ms |
+| One embedding thread and a simpler search, 2 runs | 72 and 111 ms | 99 and 78 ms |
+| The same, without the search for the exact same question | 123 ms | 67 ms |
+| No search by meaning | 44 ms | 60 ms |
+
+No version met the target for both teams. No single step is slow: the search for the same question, the embedding and the search by meaning each take a part, and 50 requests share 2 CPUs. So we kept the code as it is.
+
 ## 3. What happens when the free models refuse?
 
 We sent 50 different questions to the live link in the same instant.
