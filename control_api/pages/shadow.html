@@ -14,6 +14,7 @@
   <a href="/teams">Teams</a>
   <a href="/prompts">Prompts and evals</a>
   <a href="/shadow" aria-current="page">Shadow traffic</a>
+  <a href="/ab">A/B tests</a>
   <a href="/agent">Refund agent</a>
   <button id="logout">Log out</button>
 </header>
@@ -42,18 +43,10 @@
   </section>
 </main>
 <script type="module">
-  import { add, api, find, ms, percent, rupees, showTable, time } from "/static/common.js";
+  import { add, api, fillSelect, find, ms, percent, rupees, showTable, time } from "/static/common.js";
 
   const verdict = ({ error, same_meaning }) =>
     error ? "no answer" : same_meaning == null ? "not judged" : same_meaning ? "same meaning" : "different";
-
-  // Replaces the choices, but keeps the current one if it still exists.
-  function fillSelect(select, choices) {
-    const wanted = select.value;
-    select.replaceChildren();
-    choices.forEach(([value, title]) => { add(select, "option", title).value = value; });
-    if (choices.some(([value]) => value === wanted)) select.value = wanted;
-  }
 
   function showSettings(settings) {
     find("settings").replaceChildren();

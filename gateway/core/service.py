@@ -96,14 +96,16 @@ class GatewayService:
             ctx.body = changed
         ctx.json_format = JsonFormat.from_request(ctx.body)
 
-        model, usage = self._router.estimate(ctx.route, ctx.body)
+        if ctx.team.ab_test and not self._router.names_a_model(ctx.body):
+            ctx.ab_group = ctx.team.ab_test.choose_group(ctx.conversation_id or ctx.request_id)
+        model, usage = self._router.estimate(ctx.route, ctx.body, ctx.ab_model_id)
         estimate = Amount(usage.input_tokens + usage.output_tokens, model.cost_micro_inr(usage))
         await self._limiter.hold_budget(ctx.team, ctx.request_id, estimate)  # step 4
         ctx.is_holding = True
 
         # Step 5. A chaos test must reach the providers, and private data must not be shared.
         if ctx.may_use_cache and ctx.team.cache_enabled and not ctx.failing_provider and not ctx.has_private_data:
-            ctx.question = read_question(ctx.body, self._router.target(ctx.route, ctx.body))
+            ctx.question = read_question(ctx.body, self._router.target(ctx.route, ctx.body, ctx.ab_model_id))
         if ctx.question:
             ctx.cache_hit = await self._cache.find(ctx.team, ctx.question, ctx.side_calls)
 
@@ -135,7 +137,7 @@ class GatewayService:
         return answer.body
 
     def _new_call(self, ctx: RequestContext, body: dict) -> ModelCall:
-        models = self._router.order(ctx.route, body)  # step 6
+        models = self._router.order(ctx.route, body, ctx.ab_model_id)  # step 6
         call = ModelCall(models, body, ctx.failing_provider)
         ctx.calls.append(call)
         return call

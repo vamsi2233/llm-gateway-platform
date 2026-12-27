@@ -25,6 +25,14 @@ export async function api(path, body) {
   return answer;
 }
 
+// Replaces the choices, but keeps the current one if it still exists.
+export function fillSelect(select, choices) {
+  const wanted = select.value;
+  select.replaceChildren();
+  choices.forEach(([value, title]) => { add(select, "option", title).value = value; });
+  if (choices.some(([value]) => value === wanted)) select.value = wanted;
+}
+
 // Columns are [title, function that returns the text, "number" to align it right].
 export function showTable(table, columns, rows, onClick) {
   table.replaceChildren();

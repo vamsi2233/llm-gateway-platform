@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import asyncpg
 
+from gateway.routing.ab_test import AbTest
 from gateway.settings.memory_copy import MemoryCopy
 
 
@@ -36,6 +37,7 @@ class Team:
     cache_threshold: Decimal = Decimal("0.95")
     cache_ttl_seconds: int = 86400
     cache_check: bool = False  # a small model must also agree to a similar match
+    ab_test: AbTest | None = None  # the one that runs now
 
     def find_route(self, name: str) -> Route:
         """The route with this name. For any other name, the team's default route."""
@@ -75,7 +77,11 @@ class TeamSettings:
             """,
             team["id"],
         )
+        ab_test = await self._pool.fetchrow(
+            "SELECT id, model_a, model_b, percent_b FROM ab_tests WHERE team_id = $1 AND ended_at IS NULL", team["id"]
+        )
         return Team(
             **{**team, "blocked_topics": tuple(team["blocked_topics"] or ())},
             routes=tuple(Route(**{**row, "model_ids": frozenset(row["model_ids"])}) for row in routes),
+            ab_test=AbTest(**ab_test) if ab_test else None,
         )

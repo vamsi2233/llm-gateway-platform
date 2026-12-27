@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A/B tests · Tomato AI Platform</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Tomato AI Platform</h1>
+  <a href="/">Dashboard</a>
+  <a href="/teams">Teams</a>
+  <a href="/prompts">Prompts and evals</a>
+  <a href="/shadow">Shadow traffic</a>
+  <a href="/ab" aria-current="page">A/B tests</a>
+  <a href="/agent">Refund agent</a>
+  <button id="logout">Log out</button>
+</header>
+<main>
+  <p id="error" class="error" role="alert"></p>
+  <section>
+    <h2>Split a team's users between two models</h2>
+    <p class="hint">Real users get the answers of both models, so start with a small share for B. A conversation always stays with the same model. If that model fails, another one answers. A team can run one test at a time, and a new one ends the old one.</p>
+    <form class="row" id="start">
+      <label>Team <select id="team" required></select></label>
+      <label>Model A <select id="model_a" required></select></label>
+      <label>Model B <select id="model_b" required></select></label>
+      <label>% for B <input id="percent_b" type="number" min="1" max="99" value="10" required></label>
+      <button>Start</button>
+    </form>
+  </section>
+  <section>
+    <h2>Results</h2>
+    <p class="hint">Time and cost count only the answers of the group's own model. Not counted: cached answers, chaos tests, and requests that name a real model. With fewer than about 100 requests in a group, a difference can be chance.</p>
+    <div id="tests"></div>
+  </section>
+</main>
+<script type="module">
+  import { add, api, fillSelect, find, ms, percent, rupees, showTable, time } from "/static/common.js";
+
+  const share = (part, all) => all ? `${percent(part / all)} (${part})` : null;
+
+  // The server sends two rows for each test, first A and then B.
+  function showTests(groups) {
+    find("tests").replaceChildren();
+    if (!groups.length) add(find("tests"), "p", "No tests yet.", "hint");
+    for (let index = 0; index < groups.length; index += 2) {
+      const { id, team, percent_b, started_at, ended_at } = groups[index];
+      const line = add(find("tests"), "div", "", "row");
+      line.style.alignItems = "center";
+      if (!ended_at) add(line, "span", "on", "live");
+      add(line, "span", `${team}: ${percent_b}% to B, ${time(started_at)} to ${ended_at ? time(ended_at) : "now"}`);
+      if (!ended_at) {
+        add(line, "button", "Stop", "plain").onclick = () => act(() => api("/api/admin/ab-tests/stop", { id }));
+      }
+      const table = add(add(find("tests"), "div", "", "scroll"), "table");
+      showTable(table, [
+        ["Group", row => row.ab_group],
+        ["Model", row => row.model],
+        ["Requests", row => row.requests, "number"],
+        ["Failed", row => share(row.failed, row.requests), "number"],
+        ["Another model answered", row => share(row.fallbacks, row.requests), "number"],
+        ["p50", row => ms(row.p50_ms), "number"],
+        ["p95", row => ms(row.p95_ms), "number"],
+        ["Cost per answer", row => row.cost_inr == null ? null : rupees(row.cost_inr), "number"],
+      ], groups.slice(index, index + 2));
+    }
+  }
+
+  async function load() {
+    const { choices, groups } = await api("/api/admin/ab-tests");
+    fillSelect(find("team"), choices.teams.map(name => [name, name]));
+    const models = choices.models.map(({ name, backup_only }) => [name, backup_only ? `${name} (paid)` : name]);
+    const isFirstTime = !find("model_b").value;
+    fillSelect(find("model_a"), models);
+    fillSelect(find("model_b"), models);
+    if (isFirstTime && models.length > 1) find("model_b").value = models[1][0];
+    showTests(groups);
+  }
+
+  // Do something, then show what changed. If it fails, say why.
+  async function act(action) {
+    try {
+      await action();
+      await load();
+      find("error").textContent = "";
+    } catch (error) {
+      find("error").textContent = `That did not work: ${error.message}`;
+      window.scrollTo(0, 0);
+    }
+  }
+
+  find("start").onsubmit = event => {
+    event.preventDefault();
+    act(() => api("/api/admin/ab-tests/start", {
+      team: find("team").value,
+      model_a: find("model_a").value,
+      model_b: find("model_b").value,
+      percent_b: Number(find("percent_b").value),
+    }));
+  };
+
+  act(async () => {});
+</script>
+</body>
+</html>

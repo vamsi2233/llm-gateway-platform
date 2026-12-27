@@ -18,8 +18,8 @@ class Router:
             "best": BestQualityPolicy(),
         }
 
-    def order(self, route: Route, body: dict) -> list[Model]:
-        """All models that can handle the request, in the order to try them."""
+    def order(self, route: Route, body: dict, first: int | None = None) -> list[Model]:
+        """All models that can handle the request, in the order to try them. An A/B test decides which one is 'first'."""
         requested = body.get("model")
         models = [model for model in self._catalog.models if route.allows(model.id) and _can_handle(model, body)]
         if not models:
@@ -29,20 +29,23 @@ class Router:
         models.sort(key=lambda model: self._cheapest.score(model, body))
         models.sort(key=lambda model: self._policies[route.policy].score(model, body))
         models.sort(key=lambda model: model.backup_only)  # last, whatever the policy says
+        models.sort(key=lambda model: model.id != first)
         # If the client named a real model, it goes first and the others are its backup.
         models.sort(key=lambda model: model.name != requested)
         return alternate_providers(models)
 
-    def estimate(self, route: Route, body: dict) -> tuple[Model, Usage]:
+    def estimate(self, route: Route, body: dict, first: int | None = None) -> tuple[Model, Usage]:
         """The model that would go first, and a guess of the tokens it will use."""
-        first = self.order(route, body)[0]
-        return first, self._cheapest.expected_usage(first, body)
+        model = self.order(route, body, first)[0]
+        return model, self._cheapest.expected_usage(model, body)
 
-    def target(self, route: Route, body: dict) -> str:
-        """The route, and the model if the client named a real one. Used to keep their cached answers apart."""
-        requested = body.get("model")
-        is_model = any(model.name == requested for model in self._catalog.models)
-        return f"{route.id}:{requested if is_model else ''}"
+    def names_a_model(self, body: dict) -> bool:
+        """True if the client chose a real model itself, and did not leave the choice to us."""
+        return any(model.name == body.get("model") for model in self._catalog.models)
+
+    def target(self, route: Route, body: dict, first: int | None = None) -> str:
+        """The route, and the model if the client or an A/B test chose it. Used to keep their cached answers apart."""
+        return f"{route.id}:{body['model'] if self.names_a_model(body) else first or ''}"
 
 
 def _can_handle(model: Model, body: dict) -> bool:

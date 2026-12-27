@@ -10,7 +10,7 @@ An internal AI platform for Tomato's 40 product teams. Every LLM call goes throu
 | The dashboard, with the test login below | [/](https://tomato-gateway.duckdns.org) |
 | An API key for the gateway | `curl -X POST https://tomato-gateway.duckdns.org/api/eval/team -d '{}'` |
 
-**Test login for the dashboard:** the password is `your-new-password`, exactly as written here. There is no user name. It opens the pages `/`, `/teams`, `/prompts` and `/shadow`, and it is also the admin password for the MCP server.
+**Test login for the dashboard:** the password is `your-new-password`, exactly as written here. There is no user name. It opens the pages `/`, `/teams`, `/prompts`, `/shadow` and `/ab`, and it is also the admin password for the MCP server.
 
 ## The problem
 
@@ -64,6 +64,7 @@ The gateway follows the OpenAI format, so an existing OpenAI client only needs a
 | `GET /teams` | Teams, their keys, budgets and policies, with a login |
 | `GET /prompts` | Prompt versions and evals, with a login |
 | `GET /shadow` | Shadow traffic and its report, with a login |
+| `GET /ab` | A/B tests and their results, with a login |
 | `POST /mcp` | The MCP server for AI tools, with the admin password |
 | `POST /api/eval/team` | Test hook: create a team and return its `api_key` |
 | `GET /api/eval/providers` | Test hook: list the provider names the chaos header accepts |
@@ -193,6 +194,12 @@ The test cases are in `config/evals/refund_decisions.json`.
 
 Open `/shadow`, choose a team, a candidate model and a share of the calls, and press Start. The eval runner then repeats that share with the candidate, after the user already has an answer. The page compares the answers, the time and the cost. It is off until you start it.
 
+### Split users between two models
+
+Open `/ab`, choose a team, two models and the share for model B, and press Start. From then on, a part of the team's conversations goes to B. The page compares failures, time and cost of both groups. A conversation keeps its model, and the header `X-Tomato-Ab-Group` of each answer says `A` or `B`. Requests that name a real model are not part of the test.
+
+Shadow traffic is the safer first step, because users never see the candidate's answers. In an A/B test they do.
+
 ### Ask an AI tool about the platform
 
 The platform is also an MCP server, so an AI tool can answer questions such as "which team spent the most yesterday?". It needs the admin password. To add it to Claude Code:
@@ -275,7 +282,8 @@ We also sent 50 real streams within one second through the public link, with the
 | G2 | Load test | Done. The target is met with 50 people at the same time, and missed for some bursts, see [load test](#load-test) |
 | G3 | Shadow traffic to a candidate model, with a comparison report | Live, on the page `/shadow` |
 | Bonus | MCP server | Live, on `/mcp` |
-| Bonus | A/B routing, Hindi private data | Not built |
+| Bonus | A/B routing with online metrics | Built, on the page `/ab` |
+| Bonus | Hindi private data | Not built |
 
 ## AI usage log
 

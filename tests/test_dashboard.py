@@ -30,12 +30,12 @@ def test_without_a_password_nobody_can_log_in():
 
 
 def test_everything_needs_a_login(visitor):
-    for page in ("/", "/prompts", "/teams", "/shadow"):
+    for page in ("/", "/prompts", "/teams", "/shadow", "/ab"):
         response = visitor.get(page)
         assert (response.status_code, response.headers["location"]) == (303, "/login")
     paths = visitor.get("/openapi.json").json()["paths"]
     admin_paths = [(path, method) for path, methods in paths.items() for method in methods if "/admin/" in path]
-    assert len(admin_paths) == 16
+    assert len(admin_paths) == 19
     for path, method in admin_paths:
         assert (
             visitor.request(method, path.format(request_id=uuid.uuid4(), run_id=1, team_id=1, key_id=1)).status_code

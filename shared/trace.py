@@ -44,6 +44,8 @@ class Trace:
     overhead_ms: int
     request: dict | None  # private data is already replaced
     response: dict | None
+    ab_test_id: int | None = None
+    ab_group: str | None = None  # 'A' or 'B'
     attempts: list[TraceAttempt] = field(default_factory=list)
 
     def to_json(self) -> str:

@@ -75,6 +75,7 @@ When a decision changes, we do not delete the old one. We mark it **Replaced** a
 | [57](#57-one-page-to-manage-teams) | One page to manage teams | Proposed |
 | [58](#58-the-mcp-server-is-part-of-the-control-api) | The MCP server is part of the control API | Proposed |
 | [59](#59-shadow-traffic-starts-from-the-saved-traces) | Shadow traffic starts from the saved traces | Proposed |
+| [60](#60-an-ab-test-splits-conversations-not-requests) | An A/B test splits conversations, not requests | Proposed |
 | **Speed** | | |
 | [54](#54-a-compressed-embedding-model) | A compressed embedding model | Accepted |
 | [55](#55-save-a-new-wording-after-a-match) | Save a new wording after a match | Accepted |
@@ -791,3 +792,23 @@ We test the same question pairs with the check on and off, then choose the defau
 - Compare the answers with embeddings. This is free, but "approved" and "not approved" look very similar to an embedding.
 
 **What it costs:** two more model calls for each copied call. Requests with more than 20,000 characters are not copied, because their saved text may be cut.
+
+### 60. An A/B test splits conversations, not requests
+
+**Choice:** a team can split its users between two models on the page `/ab`. The gateway makes a number from 0 to 99 out of the conversation ID and the ID of the test. If it is below the share for B, model B goes first. Otherwise model A does. The trace saves the group, and the page compares both groups.
+
+**Why:** a customer keeps the same model for the whole chat. Nothing has to be stored for this, and every copy of the gateway chooses the same group.
+
+**Details**
+- Without a conversation ID, each request is split on its own.
+- The test only changes which model goes first. If that model fails, the normal fallback answers, and the page counts it.
+- Cached answers of A and B are kept apart. Otherwise users in B would get answers that A wrote.
+- A client that names a real model gets that model, and is not part of the test.
+- Time and cost count only the answers of the group's own model.
+
+**Other options**
+- A random choice for each request. It is simpler, but the model could change in the middle of a chat.
+- Save the group of every user. Then the share can change without moving anybody, but each request needs one more read.
+- Split between prompt versions instead of models. It works the same way and could come next.
+
+**What it costs:** real users can get a worse answer from model B. So try the model with shadow traffic first, and start with a small share. The page doesn't calculate if a difference is only chance.

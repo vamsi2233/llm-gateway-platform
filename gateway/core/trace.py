@@ -39,6 +39,8 @@ def build_trace(ctx: RequestContext) -> Trace:
         overhead_ms=max(0, round(ctx.overhead_ms())),
         request=_for_storage(ctx.body) if ctx.is_clean else None,
         response=_for_storage(clean(ctx.answer)),  # a model can write a phone number too
+        ab_test_id=ctx.team.ab_test.id if ctx.ab_group else None,
+        ab_group=ctx.ab_group,
         attempts=[
             TraceAttempt(attempt.model.id, attempt.outcome, round(attempt.latency_ms)) for attempt in ctx.attempts
         ],

@@ -22,3 +22,24 @@ CREATE TABLE IF NOT EXISTS shadow_results (
     error             TEXT,                 -- why the candidate gave no answer
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ---------- A/B tests ----------
+
+-- A team's users are split between two models. A test that ended stays here, because its traces point to it.
+CREATE TABLE IF NOT EXISTS ab_tests (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    team_id    BIGINT NOT NULL REFERENCES teams (id),
+    model_a    BIGINT NOT NULL REFERENCES models (id),
+    model_b    BIGINT NOT NULL REFERENCES models (id),
+    percent_b  INTEGER NOT NULL CHECK (percent_b BETWEEN 1 AND 99),   -- everybody else gets model A
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ended_at   TIMESTAMPTZ,                                           -- empty while the test runs
+    CHECK (model_a <> model_b)
+);
+
+-- A team can run only one test at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS one_running_ab_test_per_team ON ab_tests (team_id) WHERE ended_at IS NULL;
+
+ALTER TABLE traces ADD COLUMN IF NOT EXISTS ab_test_id BIGINT REFERENCES ab_tests (id);
+ALTER TABLE traces ADD COLUMN IF NOT EXISTS ab_group TEXT CHECK (ab_group IN ('A', 'B'));
+CREATE INDEX IF NOT EXISTS traces_of_ab_tests ON traces (ab_test_id) WHERE ab_test_id IS NOT NULL;

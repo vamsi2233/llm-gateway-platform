@@ -207,6 +207,8 @@ erDiagram
     TEST_CASE ||--o{ EVAL_RESULT : "scored in"
     TRACE ||--o{ PROVIDER_ATTEMPT : includes
     TEAM ||--o| SHADOW_SETTING : "may try a model"
+    TEAM ||--o{ AB_TEST : "splits its users"
+    AB_TEST ||--o{ TRACE : "is measured by"
     TRACE ||--o| SHADOW_RESULT : "may be copied"
     ORDER ||--o| REFUND : "may have"
 ```
@@ -226,6 +228,7 @@ erDiagram
 | Cache Entry | Question, embedding, answer and expiry time |
 | Trace, Provider Attempt | One request, and each provider it tried |
 | Shadow Setting, Shadow Result | Which candidate model a team tries, and how each copied call compares |
+| A/B Test | Which two models a team's users are split between, and the share for model B. Each trace says A or B |
 | Order, Refund | Mock data that belongs to the refund agent |
 
 ## 12. Trade-offs

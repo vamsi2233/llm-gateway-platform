@@ -38,6 +38,7 @@ class RequestContext:
     started: float = field(default_factory=time.perf_counter)
 
     # Filled in on the way.
+    ab_group: str | None = None  # 'A' or 'B', if this request is part of an A/B test
     prompt_version_id: int | None = None
     is_clean: bool = False  # private data is replaced, so the text may be saved
     has_private_data: bool = False
@@ -66,6 +67,11 @@ class RequestContext:
     def route(self) -> Route:
         """The 'model' in a request can be a route name, a real model name, or anything else, such as 'auto'."""
         return self.team.find_route(self.requested_model)
+
+    @property
+    def ab_model_id(self) -> int | None:
+        """The model that the A/B test chose. It goes first, and the others are its backup."""
+        return self.team.ab_test.model_of(self.ab_group) if self.ab_group else None
 
     @property
     def is_stream(self) -> bool:
